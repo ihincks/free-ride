@@ -1,0 +1,62 @@
+# Bike connection
+
+The Bowflex C6 is reached over Bluetooth Low Energy. Its exact services haven't been confirmed yet
+(see Open questions), so the app supports the standard cycling profiles and shows raw data for diagnosis.
+
+## Discovery
+
+- **BIKE-1** `[impl, unverified]` Scanning **must not** filter by service UUID, because the C6 may not
+  advertise its services. A scan runs for at most 20 seconds, and the rider can stop it sooner.
+- **BIKE-2** `[impl, unverified]` The device list **must** show devices that have a name or look like a bike.
+  Likely bikes are listed first: devices advertising FTMS, CPS or CSC, or with a name matching
+  `bowflex|c6|ic bike|ic4|schwinn|nautilus` (case-insensitive). Within each group, stronger signal comes first.
+- **BIKE-3** `[impl, unverified]` Tapping a device connects to it and remembers it as *the bike*.
+
+## Connection
+
+- **BIKE-4** `[impl, unverified]` At launch, once Bluetooth permissions are granted, the app **must**
+  connect to the remembered bike automatically if one exists and no connection is in progress.
+- **BIKE-5** `[impl, unverified]` If the connection drops without the rider asking, the app **must**
+  retry every 5 seconds until it reconnects or the rider disconnects.
+- **BIKE-6** `[impl, unverified]` The rider can disconnect, reconnect, or forget the bike.
+  Forgetting it clears the remembered device.
+
+## Data sources
+
+- **BIKE-7** `[impl, unverified]` After discovering services, the app subscribes to exactly one
+  primary data source, in this order of preference:
+  1. FTMS Indoor Bike Data (0x2AD2)
+  2. Cycling Power Measurement (0x2A63)
+  3. CSC Measurement (0x2A5B)
+
+  It also subscribes to Heart Rate Measurement (0x2A37) if the bike exposes it.
+- **BIKE-8** `[impl, unverified]` GATT subscriptions **must** be issued one at a time, each waiting
+  for the previous descriptor write to complete. It uses notifications if the characteristic supports
+  them, otherwise indications.
+- **BIKE-9** `[impl]` FTMS Indoor Bike Data parsing follows the Bluetooth FTMS spec:
+  - Flag bit 0 is inverted: speed is present when it is 0.
+  - Speed is in 0.01 km/h, cadence in 0.5 rpm, resistance is a signed 16-bit level, and power is signed 16-bit watts.
+  - Total energy is in kcal; 0xFFFF means not available.
+  - Heart rate is a uint8; 0 means not available.
+  - A truncated packet yields the fields parsed before the cut, and **must not** crash.
+
+  Unit-tested in `ParsersTest`.
+- **BIKE-10** `[impl, unverified]` Bikes may split fields across several FTMS notifications.
+  Each notification updates only the fields it contains; the rest keep their last value.
+- **BIKE-11** `[impl]` For CPS and CSC, cadence is computed from cumulative crank revolutions and
+  event time (1/1024 s), with 16-bit wraparound handled. Cadence becomes 0 after 3 seconds without
+  new crank revolutions. Unit-tested in `ParsersTest`.
+- **BIKE-12** `[impl, unverified]` Bike readings older than 5 seconds are stale and **must** be shown as
+  "--" rather than as the last value.
+
+## Diagnostics
+
+- **BIKE-13** `[impl, unverified]` The Bike screen **must** show the connection state, which data source is in use,
+  the services found, the current parsed values, and the last raw packet (hex) for each subscribed characteristic.
+
+## Open questions
+
+- Which services does the C6 actually expose: FTMS, CPS, CSC? Does its FTMS data include the
+  resistance level and power? Answer with the Diagnostics card (BIKE-13), then update BIKE-7 and BIKE-10.
+- Is the C6's reported power calculated from resistance level and cadence, and is it plausible?
+  If not, see the power-model item in [backlog.md](backlog.md).

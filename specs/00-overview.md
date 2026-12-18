@@ -1,0 +1,39 @@
+# Overview
+
+## Purpose
+
+Ride is a personal indoor-cycling app for a Bowflex C6 stationary bike. It shows live
+cadence, power, resistance and heart rate, and guides the rider through workout programs that
+the rider can create, edit and save. It is installed by sideloading and is not published to any app store.
+
+## Components
+
+- **Phone app** (`app/`): connects to the bike over Bluetooth Low Energy and to the watch over
+  the Wearable Data Layer. Runs programs and shows the ride.
+- **Watch app** (`wear/`): measures heart rate on a Wear OS watch and streams it to the phone.
+
+The watch is optional. Without it, the phone uses heart rate from the bike if the bike provides one
+(the C6 relays its bundled armband).
+
+## Scope
+
+In scope:
+- Live display of cadence, power, resistance level, heart rate and calories.
+- Programs made of timed segments with optional targets, which the rider follows by hand.
+- Free ride, with no program.
+- End-of-ride summary.
+
+## Non-goals (for now)
+
+- Controlling the bike's resistance. The stock C6 has a manual knob and no motor.
+- App-store distribution, user accounts, cloud sync.
+- Ride history, export (Strava, FIT files) or relaying data to other devices. See [backlog.md](backlog.md).
+
+## Glossary
+
+- **FTMS**: Bluetooth Fitness Machine Service (0x1826). Its Indoor Bike Data characteristic
+  (0x2AD2) carries speed, cadence, resistance, power and more.
+- **CPS / CSC**: Bluetooth Cycling Power (0x1818) and Cycling Speed & Cadence (0x1816) services.
+- **Resistance level**: the C6 console's 0–100 knob position.
+- **Segment**: one timed block of a program, with optional targets.
+- **Stale**: a reading too old to show (see BIKE-12 and WATCH-7).
