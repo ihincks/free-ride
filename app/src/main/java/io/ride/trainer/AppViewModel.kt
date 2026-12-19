@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ride = app as RideApp
     val programs = ride.programs
+    val history = ride.history
     val bike = ride.bike
     val watch = ride.watch
 
@@ -45,7 +46,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
         }
         override fun finished() { tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 800) }
-    })
+    }, onFinished = { record, track -> history.add(record, track) })
 
     override fun onCleared() {
         tone.release()

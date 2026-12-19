@@ -11,6 +11,7 @@ when they disagree, either the code has a bug or the spec needs a deliberate cha
 | [03-watch.md](03-watch.md) | `WATCH` | Heart rate from a Wear OS watch |
 | [04-programs.md](04-programs.md) | `PROG` | Workout programs: model, storage, editing |
 | [05-ride.md](05-ride.md) | `RIDE` | Running a ride: timer, targets, cues, summary |
+| [06-history.md](06-history.md) | `HIST` | Saved rides: storage, list, detail |
 | [backlog.md](backlog.md) | — | Planned and possible future work |
 
 ## Conventions

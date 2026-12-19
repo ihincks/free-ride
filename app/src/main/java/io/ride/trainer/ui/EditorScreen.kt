@@ -155,10 +155,10 @@ fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text("Discard changes?") },
-            confirmButton = { TextButton(onClick = { confirmDiscard = false; onDone() }) { Text("Discard") } },
+            confirmButton = { DialogButton("Discard") { confirmDiscard = false; onDone() } },
             dismissButton = {
-                if (valid) TextButton(onClick = { confirmDiscard = false; save() }) { Text("Save") }
-                else TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") }
+                if (valid) DialogButton("Save") { confirmDiscard = false; save() }
+                else DialogButton("Keep editing") { confirmDiscard = false }
             },
         )
     }

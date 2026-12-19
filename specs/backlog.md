@@ -3,9 +3,8 @@
 Ideas that have come up, not yet specified. When one is picked up, its requirements move into
 the relevant spec with status `[planned]`.
 
-- **Relay to tablet.** The phone re-broadcasts heart rate (and possibly bike data) as a standard
-  BLE Heart Rate / FTMS peripheral, so a tablet such as the Galaxy Tab S7 FE can show it. The user has deferred this.
-- **Ride history.** Save each ride's summary, plus per-second samples, on the phone. Show a list and charts.
+- **Recover an interrupted ride** (HIST-10): checkpoint samples during the ride, so a ride whose
+  process is killed can still be saved.
 - **Export.** FIT or TCX files for Strava or Garmin Connect.
 - **Start the watch from the phone.** Starting a ride on the phone starts the watch exercise.
   Wear OS limits on starting a foreground service from the background need investigating.

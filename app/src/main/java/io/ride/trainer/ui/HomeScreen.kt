@@ -49,11 +49,19 @@ fun HomeScreen(
     onRide: (String) -> Unit,
     onEdit: (String) -> Unit,
     onDevices: () -> Unit,
+    onHistory: () -> Unit,
 ) {
     val programs by vm.programs.programs.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf<Program?>(null) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Ride") }) }) { pad ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Free Ride") },
+                actions = { TextButton(onClick = onHistory) { Text("History") } }, // HIST-6
+            )
+        },
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -62,7 +70,7 @@ fun HomeScreen(
             item { ConnectionCard(vm, onDevices) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { onRide(Routes.FREE) }, modifier = Modifier.weight(1f)) { Text("Free ride") }
+                    Button(onClick = { onRide(Routes.JUST_RIDE) }, modifier = Modifier.weight(1f)) { Text("Just ride") }
                     OutlinedButton(onClick = { onEdit(Routes.NEW) }, modifier = Modifier.weight(1f)) { Text("New program") }
                 }
             }
@@ -88,9 +96,9 @@ fun HomeScreen(
             title = { Text("Delete \"${p.name}\"?") },
             text = { Text("This can't be undone.") },
             confirmButton = {
-                TextButton(onClick = { vm.programs.delete(p.id); confirmDelete = null }) { Text("Delete") }
+                DialogButton("Delete") { vm.programs.delete(p.id); confirmDelete = null }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            dismissButton = { DialogButton("Cancel") { confirmDelete = null } },
         )
     }
 }
@@ -127,7 +135,7 @@ private fun ConnectionCard(vm: AppViewModel, onDevices: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (watchFresh) "Watch: ${live.heartRate ?: "--"} bpm"
-                    else "Watch: open Ride HR on the watch and tap Start"
+                    else "Watch: open Free Ride on the watch and tap Start"
                 )
             }
             status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

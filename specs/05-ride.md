@@ -4,8 +4,8 @@
 
 - **RIDE-1** `[impl, unverified]` A ride is started from a program or as a free ride. A program with no segments
   runs as a free ride.
-- **RIDE-2** `[impl, unverified]` During a ride the rider can pause, resume and stop. In a program ride
-  they can also skip to the next segment. Stopping asks for confirmation, and so does the back button.
+- **RIDE-2** `[impl, unverified]` During a ride the rider can pause, resume and stop, with small buttons at the top of
+  the ride info. Stopping asks for confirmation, and so does the back button.
 - **RIDE-3** `[impl, unverified]` The screen **must** stay on for the whole ride.
 
 ## Timing
@@ -14,39 +14,48 @@
   200 ms. Paused time **must not** count toward elapsed time or the segment countdown.
 - **RIDE-5** `[impl, unverified]` When a segment's time is up, the ride moves to the next segment, and any time
   overrun carries into it. After the last segment, the ride finishes.
-- **RIDE-6** `[impl, unverified]` Skipping moves to the next segment immediately. Only time actually ridden
-  counts toward the total. Skipping the last segment finishes the ride.
+- ~~**RIDE-6** Skipping moves to the next segment immediately. Only time actually ridden
+  counts toward the total. Skipping the last segment finishes the ride.~~
+  *Removed (2026-12-19): the rider asked for the Skip button to go, to make room on the ride screen.*
 
 ## Display
 
-- **RIDE-7** `[impl, unverified]` A program ride shows:
-  - the program name and the current segment's name
+- **RIDE-7** `[impl, unverified]` The ride info shows the current segment prominently:
+  - the program name and segment N of M, in small type
+  - the segment's name, large
   - a large countdown for the segment
-  - overall progress, elapsed time, time left, and segment N of M
-  - a "Next:" line with the next segment's name, duration and targets
+  - the segment's targets (resistance, cadence, power), in large type, each marked with its chart color.
+    Next to the resistance and cadence targets, an arrow says which way to go: ▲ if the live value is
+    below the target's green zone, ▼ if above, ✓ if within it, and nothing with no fresh reading.
+    The arrow is colored as in RIDE-9.
+  - elapsed time and time left
+  - overall progress, as the marker on the terrain chart (RIDE-17)
+  - a "Next" line with the next segment's name, duration and targets
 
-  A free ride shows a large elapsed-time counter instead.
-- **RIDE-8** `[impl, unverified]` There are metric tiles for cadence, resistance, power and heart rate,
-  each showing "--" when there's no fresh reading. Tiles show the current segment's target when there is one.
-- **RIDE-9** `[impl, unverified]` Tiles are colored by how close the value is to its target:
+  A free ride shows a large elapsed-time counter instead of the countdown, and no targets.
+- **RIDE-8** `[impl, unverified]` There are no metric tiles. On the effort and heart rate charts, each line's latest
+  value is written just to the right of the line's head, in the line's color, e.g. "142 bpm". Labels that
+  would overlap are moved apart vertically; the colors tell them apart. The charts keep a margin on the
+  right so a label at the end of the axis still fits. A value with no fresh reading shows "--".
+  Heart rate also shows its source (Watch or Bike).
+- **RIDE-9** `[impl, unverified]` The resistance and cadence arrows (RIDE-7) are colored by how close the live value
+  is to its target:
 
   | Metric | Green (on target) | Amber (close) | Red (off target) |
   |---|---|---|---|
   | Cadence | within ±5 rpm | within ±10 rpm | further off |
   | Resistance | within ±2 levels | within ±5 levels | further off |
-  | Power | within ±5% | within ±10% | further off |
 
-  Tiles with no target, or no reading, are not colored.
-
-## Cues
-
+  Power is not compared with its target. (It used to be: green within ±5%, amber within ±10%.
+  Removed 2026-12-19, when live values moved onto the charts in their series colors.)
 - **RIDE-10** `[impl, unverified]` In segments longer than 5 seconds, a short beep sounds at 3, 2 and 1 seconds remaining.
 - **RIDE-11** `[impl, unverified]` A segment change plays a distinct beep and a 300 ms vibration.
   Finishing the ride plays a longer tone.
 
 ## Summary
 
-- **RIDE-12** `[impl, unverified]` When a ride finishes or is stopped, a summary shows:
+- **RIDE-12** `[impl, unverified]` When a ride finishes or is stopped, a summary replaces the live numbers on the
+  ride screen, with the charts still showing. It shows:
   - program name and ridden time
   - average and maximum power
   - average cadence
@@ -57,4 +66,52 @@
   Average cadence leaves out samples where cadence is 0.
 - **RIDE-13** `[impl, unverified]` Calories are the change during the ride in the watch's total,
   or the bike's if there's no fresh watch data.
-- **RIDE-14** `[impl, unverified]` Closing the summary returns to the home screen. The ride is not saved (see backlog).
+- **RIDE-14** `[impl, unverified]` Closing the summary returns to the home screen. The ride is saved to history
+  (HIST-1) unless the rider discards it (HIST-2).
+
+## Screen and layout
+
+- **RIDE-15** `[impl, unverified]` The ride screen is full screen in landscape: the status and navigation bars are
+  hidden, including during the summary. A swipe from the edge shows them briefly. In portrait the bars
+  are shown. Rotating switches between the two. The bars come back when the ride screen closes.
+  Other screens keep the bars.
+- **RIDE-16** `[impl, unverified]` The ride screen **must** fit in both portrait and landscape without scrolling.
+  Text such as the countdown and targets shrinks to fit the space it has. In landscape, the ride info
+  (RIDE-7) sits on the left and the charts on the right.
+  Rotating the phone **must not** interrupt the ride.
+
+## Charts
+
+- **RIDE-17** `[impl, unverified]` A **terrain chart** draws the ride as climbs, flats and descents.
+  Resistance sets the slope:
+  - Resistance 27–33 (30 ± 3) is flat. Above that climbs, below descends, and the slope grows with
+    distance from the flat band: slope = resistance − 33 above it, resistance − 27 below it.
+    No resistance (no target, or no reading) is flat.
+  - The terrain's height at any time is the running total of slope × seconds. It has no units.
+    The vertical scale fits the lowest and highest points, and is at least 5 × the axis length in
+    seconds tall, so a gentle ride doesn't look mountainous. There's room below the lowest point for labels.
+
+  It's styled as a landscape cross-section: earth-colored ground under a grass-colored ridge line, against
+  a faint sky. Corners between segments are rounded into hills.
+
+  In a program ride, the terrain comes from each segment's target resistance, across the program's
+  duration. Each segment is a slab of ground, labelled with its target resistance ("R45") and length
+  ("3 min"), or just its length, or nothing, depending on how much room it has. The part already ridden
+  is drawn in full color, the part to come muted, and a small bicycle on the ridge, tilted with the
+  slope, shows the current position.
+  In a free ride, the terrain comes from the resistance actually ridden, drawn as the ride goes, with the
+  marker at the latest sample and no segment labels.
+- **RIDE-18** `[impl, unverified]` Below the terrain are two charts:
+  - **Effort**: power, cadence and resistance, one line each in its own color. Each line has its own
+    vertical scale, fitted to its data, so the chart has no vertical axis numbers. The lines are named
+    by their labels (RIDE-8), not a legend.
+  - **Heart rate**: one line, with its vertical range labelled.
+
+  Missing readings are drawn as a dashed line along the bottom of the chart, joined to the readings on
+  either side by dashes, so the line stays continuous. A line with no readings at all is dashed along the
+  bottom for the whole ride. A "--" label (RIDE-8) sits at the end of the dashes.
+- **RIDE-19** `[impl, unverified]` All the charts share one time axis, so they line up with the profile:
+  - In a program ride, the axis is program time, from 0 to the program's total duration.
+    A sample's position is where the ride was in the program when it was taken.
+  - In a free ride, the axis is ridden time, from 0 to 10 minutes or the elapsed time, whichever is
+    longer, so it grows as the ride goes on.

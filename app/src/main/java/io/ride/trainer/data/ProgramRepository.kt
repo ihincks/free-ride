@@ -51,13 +51,7 @@ class ProgramRepository(context: Context) {
 
     private fun update(list: List<Program>) {
         _programs.value = list
-        // Write to a temp file then rename, so a crash mid-write can't corrupt saved programs.
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        tmp.writeText(json.encodeToString(Store.serializer(), Store(programs = list)))
-        if (!tmp.renameTo(file)) {
-            file.writeText(tmp.readText())
-            tmp.delete()
-        }
+        writeAtomically(file, json.encodeToString(Store.serializer(), Store(programs = list)))
     }
 
     private fun load(): List<Program> {

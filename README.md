@@ -1,4 +1,4 @@
-# Ride
+# Free Ride
 
 Indoor-cycling app for a Bowflex C6: an Android 13+ phone app, plus an optional Wear OS 4+
 watch app for heart rate. Requirements live in [`specs/`](specs/README.md).
@@ -45,8 +45,8 @@ If more than one device is connected (for example two phones), pick one with
 
 ## Using it
 
-1. On the watch, open **Ride HR** and tap **Start**.
-2. On the phone, open **Ride** → **Bike** → **Scan**, pedal the C6 to wake it, and tap it.
+1. On the watch, open **Free Ride** and tap **Start**.
+2. On the phone, open **Free Ride** → **Bike** → **Scan**, pedal the C6 to wake it, and tap it.
    The phone remembers it and reconnects next time.
 3. Pick a program and tap **Ride**.
 

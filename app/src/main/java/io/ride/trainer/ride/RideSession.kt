@@ -11,8 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.max
-import kotlin.math.roundToInt
+import kotlin.math.min
 
 /** What the rider sees right now, combined from the bike and the watch. */
 data class LiveMetrics(
@@ -44,27 +45,31 @@ data class RideState(
         } ?: 0
     val progress: Float
         get() = program?.totalSec?.takeIf { it > 0 }?.let { (totalElapsedMs / 1000f / it).coerceIn(0f, 1f) } ?: 0f
+
+    /**
+     * Position on the shared time axis (RIDE-19): program time in a program ride, ridden time in a
+     * free ride.
+     */
+    val positionMs: Long
+        get() {
+            val p = program ?: return totalElapsedMs
+            val before = p.segments.take(segmentIndex).sumOf { it.durationSec } * 1000L
+            return before + min(segmentElapsedMs, (segment?.durationSec ?: 0) * 1000L)
+        }
 }
 
-data class RideSummary(
-    val programName: String,
-    val durationSec: Int,
-    val avgPower: Int?,
-    val maxPower: Int?,
-    val avgCadence: Int?,
-    val avgHeartRate: Int?,
-    val maxHeartRate: Int?,
-    val kcal: Int?,
-)
-
 /**
- * Runs a program (or a free ride with no program): advances segments on a wall-clock
- * timer, beeps on transitions, and accumulates once-a-second samples for the summary.
+ * Runs a program (or a free ride with no program): advances segments on a monotonic
+ * timer, beeps on transitions, and records once-a-second samples for the charts and summary.
+ * A finished ride is handed to [onFinished] to be saved (HIST-1).
  */
 class RideSession(
     private val scope: CoroutineScope,
     private val metrics: () -> LiveMetrics,
     private val cues: Cues,
+    private val onFinished: (RideRecord, RideTrack) -> Unit = { _, _ -> },
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+    private val wallClock: () -> Long = { System.currentTimeMillis() },
 ) {
     interface Cues {
         fun countdown()
@@ -74,25 +79,29 @@ class RideSession(
 
     private val _state = MutableStateFlow(RideState())
     val state: StateFlow<RideState> = _state.asStateFlow()
-    private val _summary = MutableStateFlow<RideSummary?>(null)
-    val summary: StateFlow<RideSummary?> = _summary.asStateFlow()
+    /** The finished ride, while its summary is showing. */
+    private val _summary = MutableStateFlow<RideRecord?>(null)
+    val summary: StateFlow<RideRecord?> = _summary.asStateFlow()
+    private val _samples = MutableStateFlow<List<RideSample>>(emptyList())
+    val samples: StateFlow<List<RideSample>> = _samples.asStateFlow()
 
     private var job: Job? = null
     private var lastTick = 0L
     private var lastSampleSec = -1L
     private var lastCountdownSec = -1
     private var startKcal: Int? = null
-    private val stats = Stats()
+    private var startedAt = 0L
 
     fun start(program: Program?) {
         job?.cancel()
-        stats.reset()
+        _samples.value = emptyList()
         _summary.value = null
+        startedAt = wallClock()
         lastSampleSec = -1
         lastCountdownSec = -1
         startKcal = metrics().kcal
         _state.value = RideState(program = program?.takeIf { it.segments.isNotEmpty() }, status = RideStatus.Running)
-        lastTick = SystemClock.elapsedRealtime()
+        lastTick = clock()
         job = scope.launch {
             while (isActive) {
                 tick()
@@ -110,20 +119,8 @@ class RideSession(
 
     fun resume() {
         if (_state.value.status == RideStatus.Paused) {
-            lastTick = SystemClock.elapsedRealtime()
+            lastTick = clock()
             _state.value = _state.value.copy(status = RideStatus.Running)
-        }
-    }
-
-    fun skipSegment() {
-        val s = _state.value
-        val p = s.program ?: return
-        if (s.segmentIndex + 1 >= p.segments.size) finish()
-        else {
-            // Count only the time actually ridden, so totals stay honest.
-            _state.value = s.copy(segmentIndex = s.segmentIndex + 1, segmentElapsedMs = 0)
-            lastCountdownSec = -1
-            cues.segmentChange()
         }
     }
 
@@ -131,11 +128,12 @@ class RideSession(
 
     fun dismissSummary() {
         _summary.value = null
+        _samples.value = emptyList()
         _state.value = RideState()
     }
 
     private fun tick() {
-        val now = SystemClock.elapsedRealtime()
+        val now = clock()
         val dt = now - lastTick
         lastTick = now
         var s = _state.value
@@ -146,7 +144,14 @@ class RideSession(
         val totalSec = s.totalElapsedMs / 1000
         if (totalSec != lastSampleSec) {
             lastSampleSec = totalSec
-            stats.add(metrics())
+            val m = metrics()
+            _samples.value += RideSample(
+                posSec = (s.positionMs / 1000).toInt(),
+                powerW = m.powerW,
+                cadenceRpm = m.cadenceRpm,
+                resistance = m.resistance,
+                heartRate = m.heartRate,
+            )
         }
 
         val program = s.program
@@ -180,45 +185,22 @@ class RideSession(
         if (s.status == RideStatus.Idle || s.status == RideStatus.Finished) return
         _state.value = s.copy(status = RideStatus.Finished)
         val endKcal = metrics().kcal
-        _summary.value = RideSummary(
-            programName = s.program?.name ?: "Free ride",
-            durationSec = (s.totalElapsedMs / 1000).toInt(),
-            avgPower = stats.power.avg,
-            maxPower = stats.power.max,
-            avgCadence = stats.cadence.avg,
-            avgHeartRate = stats.hr.avg,
-            maxHeartRate = stats.hr.max,
-            kcal = if (endKcal != null) endKcal - (startKcal ?: 0) else null,
+        val durationSec = (s.totalElapsedMs / 1000).toInt()
+        val samples = _samples.value
+        val record = RideRecord(
+            id = UUID.randomUUID().toString(),
+            startedAt = startedAt,
+            programId = s.program?.id,
+            summary = summarize(
+                programName = s.program?.name ?: "Just ride",
+                durationSec = durationSec,
+                samples = samples,
+                kcal = if (endKcal != null) endKcal - (startKcal ?: 0) else null,
+            ),
         )
+        _summary.value = record
+        // HIST-1: save anything with at least a second ridden.
+        if (durationSec >= 1) onFinished(record, RideTrack.of(s.program?.segments.orEmpty(), samples))
         cues.finished()
-    }
-
-    private class Stats {
-        class Acc {
-            private var sum = 0L
-            private var n = 0
-            var max: Int? = null
-                private set
-            fun add(v: Int?) {
-                if (v == null) return
-                sum += v; n++
-                max = max(max ?: v, v)
-            }
-            val avg: Int? get() = if (n == 0) null else (sum.toDouble() / n).roundToInt()
-            fun reset() { sum = 0; n = 0; max = null }
-        }
-
-        val power = Acc()
-        val cadence = Acc()
-        val hr = Acc()
-
-        fun add(m: LiveMetrics) {
-            power.add(m.powerW)
-            // Only average cadence while pedaling, so coasting doesn't drag it down.
-            cadence.add(m.cadenceRpm?.takeIf { it > 0 })
-            hr.add(m.heartRate)
-        }
-
-        fun reset() { power.reset(); cadence.reset(); hr.reset() }
     }
 }

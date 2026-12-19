@@ -13,7 +13,7 @@ object WatchProtocol {
     const val PATH_STATE = "/ride/state"
 }
 
-/** Sends telemetry to every connected phone running the Ride app. */
+/** Sends telemetry to every connected phone running the Free Ride app. */
 class PhoneLink(context: Context) {
     private val messages = Wearable.getMessageClient(context)
     private val nodeClient = Wearable.getNodeClient(context)

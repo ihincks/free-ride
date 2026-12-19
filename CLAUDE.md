@@ -25,9 +25,9 @@ Rules:
 app/   phone app (io.ride.trainer)
   ble/     BLE scan/connect (BikeConnection) and payload parsers (Parsers): BIKE-*
   watch/   receives watch messages (WatchLink): WATCH-7..10
-  data/    Program model, JSON repository, starter programs: PROG-*
-  ride/    ride timer, cues and summary (RideSession): RIDE-*
-  ui/      Compose screens: Home, Editor, Ride, Devices (bike)
+  data/    Program model, JSON repository, starter programs: PROG-*; ride history (RideHistory): HIST-*
+  ride/    ride timer, cues, samples and summary (RideSession, RideData): RIDE-*
+  ui/      Compose screens: Home, Editor, Ride, Devices (bike), History; charts (Charts.kt)
 wear/  watch app (io.ride.trainer.wear namespace, same applicationId): WATCH-1..6
 specs/ requirements
 ```

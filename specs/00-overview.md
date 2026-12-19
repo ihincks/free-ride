@@ -21,13 +21,14 @@ In scope:
 - Live display of cadence, power, resistance level, heart rate and calories.
 - Programs made of timed segments with optional targets, which the rider follows by hand.
 - Free ride, with no program.
-- End-of-ride summary.
+- End-of-ride summary and charts.
+- Ride history: past rides with their stats and charts, on the phone.
 
 ## Non-goals (for now)
 
 - Controlling the bike's resistance. The stock C6 has a manual knob and no motor.
 - App-store distribution, user accounts, cloud sync.
-- Ride history, export (Strava, FIT files) or relaying data to other devices. See [backlog.md](backlog.md).
+- Export (Strava, FIT files) or relaying data to other devices. See [backlog.md](backlog.md).
 
 ## Glossary
 

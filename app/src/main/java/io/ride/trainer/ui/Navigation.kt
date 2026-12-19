@@ -13,7 +13,10 @@ object Routes {
     const val EDIT = "edit/{id}"
     const val RIDE = "ride/{id}"
     const val NEW = "new"
-    const val FREE = "free"
+    const val JUST_RIDE = "just-ride"
+    const val HISTORY = "history"
+    const val HISTORY_RIDE = "history/{id}"
+    fun historyRide(id: String) = "history/$id"
     fun edit(id: String) = "edit/$id"
     fun ride(id: String) = "ride/$id"
 }
@@ -29,7 +32,14 @@ fun RideNavHost() {
                 onRide = { nav.navigate(Routes.ride(it)) },
                 onEdit = { nav.navigate(Routes.edit(it)) },
                 onDevices = { nav.navigate(Routes.DEVICES) },
+                onHistory = { nav.navigate(Routes.HISTORY) },
             )
+        }
+        composable(Routes.HISTORY) {
+            HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.HISTORY_RIDE) { entry ->
+            HistoryDetailScreen(vm = vm, rideId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
         }
         composable(Routes.DEVICES) {
             DevicesScreen(vm = vm, onBack = { nav.popBackStack() })
@@ -39,7 +49,7 @@ fun RideNavHost() {
             EditorScreen(vm = vm, programId = id, onDone = { nav.popBackStack() })
         }
         composable(Routes.RIDE) { entry ->
-            val id = entry.arguments?.getString("id") ?: Routes.FREE
+            val id = entry.arguments?.getString("id") ?: Routes.JUST_RIDE
             RideScreen(vm = vm, programId = id, onExit = { nav.popBackStack(Routes.HOME, inclusive = false) })
         }
     }

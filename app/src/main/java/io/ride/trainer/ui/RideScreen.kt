@@ -1,20 +1,31 @@
 package io.ride.trainer.ui
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -30,153 +41,228 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
 import io.ride.trainer.data.Segment
 import io.ride.trainer.data.formatDuration
+import io.ride.trainer.ride.LiveMetrics
+import io.ride.trainer.ride.RideRecord
+import io.ride.trainer.ride.RideState
 import io.ride.trainer.ride.RideStatus
-import io.ride.trainer.ride.RideSummary
+import io.ride.trainer.ride.shortDuration
+import io.ride.trainer.ride.timeAxisEndSec
 import kotlin.math.abs
 
 @Composable
 fun RideScreen(vm: AppViewModel, programId: String, onExit: () -> Unit) {
     val state by vm.session.state.collectAsStateWithLifecycle()
     val summary by vm.session.summary.collectAsStateWithLifecycle()
+    val samples by vm.session.samples.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     var confirmStop by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
 
     LaunchedEffect(programId) {
         if (vm.session.state.value.status == RideStatus.Idle) {
-            vm.session.start(if (programId == Routes.FREE) null else vm.programs.get(programId))
+            vm.session.start(if (programId == Routes.JUST_RIDE) null else vm.programs.get(programId))
         }
     }
 
-    // Keep the phone awake for the whole ride.
+    // RIDE-3: keep the phone awake for the whole ride.
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
 
-    BackHandler { if (state.status == RideStatus.Finished) { vm.session.dismissSummary(); onExit() } else confirmStop = true }
-
-    val seg = state.segment
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.safeDrawingPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Header: where we are in the program.
-            Text(
-                state.program?.name ?: "Free ride",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (seg != null) {
-                Text(seg.name.ifBlank { "Segment ${state.segmentIndex + 1}" }, style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    formatDuration(state.segmentRemainingSec),
-                    fontSize = 72.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (state.segmentRemainingSec <= 3) TargetColors.near else Color.Unspecified,
-                )
-                LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
-                Text(
-                    "Elapsed ${formatDuration((state.totalElapsedMs / 1000).toInt())} · " +
-                        "${formatDuration(state.programRemainingSec)} left · " +
-                        "segment ${state.segmentIndex + 1}/${state.program?.segments?.size}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Text(formatDuration((state.totalElapsedMs / 1000).toInt()), fontSize = 72.sp, fontWeight = FontWeight.Bold)
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile("Cadence", live.cadenceRpm?.toString(), "rpm", seg?.targetCadence,
-                    within(live.cadenceRpm, seg?.targetCadence, 5.0, 10.0), Modifier.weight(1f))
-                MetricTile("Resistance", live.resistance?.toString(), "", seg?.targetResistance,
-                    within(live.resistance, seg?.targetResistance, 2.0, 5.0), Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MetricTile("Power", live.powerW?.toString(), "W", seg?.targetPower,
-                    seg?.targetPower?.let { t -> within(live.powerW, t, t * 0.05, t * 0.10) }, Modifier.weight(1f))
-                MetricTile("Heart rate", live.heartRate?.toString(), live.heartRateSource?.let { "bpm · $it" } ?: "bpm",
-                    null, null, Modifier.weight(1f))
-            }
-
-            state.nextSegment?.let { NextUp(it) }
-
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                when (state.status) {
-                    RideStatus.Running -> Button(onClick = vm.session::pause, Modifier.weight(1f).height(56.dp)) { Text("Pause") }
-                    RideStatus.Paused -> Button(onClick = vm.session::resume, Modifier.weight(1f).height(56.dp)) { Text("Resume") }
-                    else -> {}
-                }
-                if (state.program != null) {
-                    OutlinedButton(onClick = vm.session::skipSegment, Modifier.weight(1f).height(56.dp)) { Text("Skip") }
-                }
-                OutlinedButton(onClick = { confirmStop = true }, Modifier.weight(1f).height(56.dp)) { Text("Stop") }
-            }
+    // RIDE-15: in landscape, hide the system bars (a swipe shows them briefly); in portrait, keep them.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, landscape) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        if (landscape) {
+            bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars?.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars?.show(WindowInsetsCompat.Type.systemBars())
         }
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+
+    val done = { vm.session.dismissSummary(); onExit() }
+    BackHandler { if (state.status == RideStatus.Finished) done() else confirmStop = true }
+
+    val segments = state.program?.segments.orEmpty()
+    val endSec = timeAxisEndSec(segments, (state.totalElapsedMs / 1000).toInt())
+    val finished = summary
+    val liveContext = LiveContext(state.segment, live.heartRateSource)
+
+    Surface(Modifier.fillMaxSize()) {
+        AdaptiveRideLayout(
+            // In landscape the bars are hidden, so only the camera cutout needs avoiding. Ignoring the
+            // bar insets there also stops the layout jumping when a swipe shows them briefly.
+            modifier = Modifier.fillMaxSize()
+                .windowInsetsPadding(if (landscape) WindowInsets.displayCutout else WindowInsets.safeDrawing)
+                .padding(12.dp),
+            info = { m ->
+                if (finished != null) {
+                    SummaryStats(finished, "Ride complete", m)
+                } else {
+                    LiveInfo(
+                        state, live, m,
+                        onPauseResume = { if (state.status == RideStatus.Paused) vm.session.resume() else vm.session.pause() },
+                        onStop = { confirmStop = true },
+                    )
+                }
+            },
+            charts = { m -> RideCharts(segments, samples, endSec, { state.positionMs / 1000f }, liveContext, m) },
+            controls = {
+                if (finished != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        val b = Modifier.weight(1f).height(52.dp)
+                        OutlinedButton(onClick = { confirmDiscard = true }, b) { Text("Discard") }
+                        Button(onClick = done, b) { Text("Log ride") }
+                    }
+                }
+            },
+        )
     }
 
     if (confirmStop) {
         AlertDialog(
             onDismissRequest = { confirmStop = false },
             title = { Text("End ride?") },
-            confirmButton = { TextButton(onClick = { confirmStop = false; vm.session.stop() }) { Text("End ride") } },
-            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Keep riding") } },
+            confirmButton = { DialogButton("End ride") { confirmStop = false; vm.session.stop() } },
+            dismissButton = { DialogButton("Keep riding") { confirmStop = false } },
         )
     }
 
-    summary?.let { s ->
-        SummaryDialog(s) {
-            vm.session.dismissSummary()
-            onExit()
-        }
+    if (confirmDiscard && finished != null) {
+        // HIST-2
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard this ride?") },
+            text = { Text("It won't be kept in history.") },
+            confirmButton = {
+                DialogButton("Discard") { confirmDiscard = false; vm.history.delete(finished.id); done() }
+            },
+            dismissButton = { DialogButton("Keep") { confirmDiscard = false } },
+        )
     }
 }
 
-/** Color for how close [actual] is to [target]; null when there's no target or no reading. */
-private fun within(actual: Int?, target: Int?, good: Double, near: Double): Color? {
-    if (actual == null || target == null) return null
+/** RIDE-2: small controls in the ride info's header. */
+@Composable
+private fun SmallButton(text: String, onClick: () -> Unit, primary: Boolean) {
+    val m = Modifier.height(28.dp)
+    val pad = PaddingValues(horizontal = 12.dp)
+    val label: @Composable () -> Unit = { Text(text, style = MaterialTheme.typography.labelMedium) }
+    if (primary) FilledTonalButton(onClick, m, contentPadding = pad) { label() }
+    else OutlinedButton(onClick, m, contentPadding = pad) { label() }
+}
+
+/** RIDE-7: the current segment, prominently. Live values are on the charts (RIDE-8). */
+@Composable
+private fun LiveInfo(state: RideState, live: LiveMetrics, modifier: Modifier, onPauseResume: () -> Unit, onStop: () -> Unit) {
+    val seg = state.segment
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val palette = chartPalette()
+    val elapsed = formatDuration((state.totalElapsedMs / 1000).toInt())
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                listOfNotNull(
+                    state.program?.name ?: "Just ride",
+                    state.program?.let { "segment ${state.segmentIndex + 1}/${it.segments.size}" },
+                    if (state.status == RideStatus.Paused) "paused" else null,
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.titleSmall, color = muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            SmallButton(if (state.status == RideStatus.Paused) "Resume" else "Pause", onPauseResume, primary = true)
+            SmallButton("Stop", onStop, primary = false)
+        }
+
+        if (seg == null) {
+            FitText(elapsed, Modifier.weight(1f).fillMaxWidth())
+            return@Column
+        }
+
+        FitText(
+            seg.name.ifBlank { "Segment ${state.segmentIndex + 1}" },
+            Modifier.weight(0.7f).fillMaxWidth(), maxSize = 48.sp, weight = FontWeight.SemiBold,
+        )
+        FitText(
+            formatDuration(state.segmentRemainingSec),
+            Modifier.weight(1.6f).fillMaxWidth(),
+            color = if (state.segmentRemainingSec <= 3) TargetColors.near else Color.Unspecified,
+        )
+        val targets = listOfNotNull(
+            seg.targetResistance?.let { Target("Resistance", "$it", palette.resistance, direction(live.resistance, it, 2.0, 5.0)) },
+            seg.targetCadence?.let { Target("Cadence", "$it rpm", palette.cadence, direction(live.cadenceRpm, it, 5.0, 10.0)) },
+            seg.targetPower?.let { Target("Power", "$it W", palette.power, null) },
+        )
+        Row(Modifier.weight(0.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (targets.isEmpty()) {
+                Text("No targets", style = MaterialTheme.typography.titleMedium, color = muted)
+            }
+            targets.forEach { TargetReadout(it, Modifier.weight(1f)) }
+        }
+        Text(
+            "Elapsed $elapsed · ${formatDuration(state.programRemainingSec)} left",
+            style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        state.nextSegment?.let { NextUp(it) }
+    }
+}
+
+private class Target(val label: String, val value: String, val color: Color, val direction: Pair<String, Color>?)
+
+/**
+ * RIDE-7, RIDE-9: which way the live value needs to go to reach [target], colored by how close it is.
+ * Null with no fresh reading.
+ */
+private fun direction(actual: Int?, target: Int, good: Double, near: Double): Pair<String, Color>? {
+    if (actual == null) return null
     val d = abs(actual - target).toDouble()
-    return when {
+    val color = when {
         d <= good -> TargetColors.good
         d <= near -> TargetColors.near
         else -> TargetColors.off
     }
+    val arrow = when {
+        d <= good -> "✓"
+        actual < target -> "▲"
+        else -> "▼"
+    }
+    return arrow to color
 }
 
+/** A target, large, with a dot in its chart color and an arrow saying which way to go (RIDE-7). */
 @Composable
-private fun MetricTile(
-    label: String,
-    value: String?,
-    unit: String,
-    target: Int?,
-    targetColor: Color?,
-    modifier: Modifier,
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(value ?: "--", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = targetColor ?: Color.Unspecified)
-                if (unit.isNotEmpty()) Text(" $unit", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 10.dp))
+private fun TargetReadout(t: Target, modifier: Modifier) {
+    Column(modifier.fillMaxHeight()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(8.dp)) { drawCircle(t.color) }
+            Spacer(Modifier.width(6.dp))
+            Text("Target ${t.label.lowercase()}", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FitText(t.value, Modifier.weight(1f, fill = false).fillMaxHeight(), maxSize = 44.sp)
+            t.direction?.let { (arrow, color) ->
+                Spacer(Modifier.width(6.dp))
+                FitText(arrow, Modifier.fillMaxHeight(0.7f), color = color, maxSize = 32.sp)
             }
-            Text(
-                if (target != null) "Target $target" else " ",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -184,31 +270,73 @@ private fun MetricTile(
 @Composable
 private fun NextUp(next: Segment) {
     val targets = listOfNotNull(
-        next.targetResistance?.let { "resistance $it" },
+        next.targetResistance?.let { "R$it" },
         next.targetCadence?.let { "$it rpm" },
         next.targetPower?.let { "$it W" },
     ).joinToString(" · ")
-    Text(
-        "Next: ${next.name.ifBlank { "segment" }} (${formatDuration(next.durationSec)})" + if (targets.isNotEmpty()) " — $targets" else "",
-        style = MaterialTheme.typography.titleMedium,
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Next", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                listOf(next.name.ifBlank { "Segment" }, shortDuration(next.durationSec)).joinToString(" · ") +
+                    if (targets.isNotEmpty()) " · $targets" else "",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** RIDE-12, HIST-8: the summary values as a grid of labelled numbers. Missing values are hidden. */
+@Composable
+fun SummaryStats(record: RideRecord, title: String, modifier: Modifier) {
+    val s = record.summary
+    val stats = listOfNotNull(
+        "Time" to formatDuration(s.durationSec),
+        s.avgPower?.let { "Avg power" to "$it W" },
+        s.maxPower?.let { "Max power" to "$it W" },
+        s.avgCadence?.let { "Avg cadence" to "$it rpm" },
+        s.avgHeartRate?.let { "Avg heart rate" to "$it bpm" },
+        s.maxHeartRate?.let { "Max heart rate" to "$it bpm" },
+        s.kcal?.let { "Calories" to "$it kcal" },
     )
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(
+            "${s.programName} · ${formatRideDate(record.startedAt)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            stats.chunked(2).forEach { row ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (label, value) -> StatCell(label, value, Modifier.weight(1f)) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            // Keep rows a consistent height when there are few stats.
+            repeat(4 - (stats.size + 1) / 2) { Spacer(Modifier.weight(1f)) }
+        }
+    }
 }
 
 @Composable
-private fun SummaryDialog(s: RideSummary, onDone: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("Ride complete") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(s.programName, style = MaterialTheme.typography.titleMedium)
-                Text("Time: ${formatDuration(s.durationSec)}")
-                s.avgPower?.let { Text("Power: avg $it W, max ${s.maxPower} W") }
-                s.avgCadence?.let { Text("Cadence: avg $it rpm") }
-                s.avgHeartRate?.let { Text("Heart rate: avg $it, max ${s.maxHeartRate} bpm") }
-                s.kcal?.let { Text("Calories: $it kcal") }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
-    )
+private fun StatCell(label: String, value: String, modifier: Modifier) {
+    Card(
+        modifier = modifier.fillMaxHeight(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            FitText(value, Modifier.weight(1f).fillMaxWidth(), maxSize = 32.sp)
+        }
+    }
 }
