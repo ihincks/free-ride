@@ -3,9 +3,9 @@ package io.ride.trainer
 import android.app.Application
 import android.util.Log
 import io.ride.trainer.ble.BikeConnection
+import io.ride.trainer.ble.HeartRateSensor
 import io.ride.trainer.data.ProgramRepository
 import io.ride.trainer.data.RideHistory
-import io.ride.trainer.watch.WatchLink
 
 /** Holds app-wide singletons so the bike link survives screen rotation and navigation. */
 class RideApp : Application() {
@@ -15,7 +15,7 @@ class RideApp : Application() {
         private set
     lateinit var bike: BikeConnection
         private set
-    lateinit var watch: WatchLink
+    lateinit var heartRate: HeartRateSensor
         private set
 
     override fun onCreate() {
@@ -23,6 +23,6 @@ class RideApp : Application() {
         programs = ProgramRepository(this)
         history = RideHistory(filesDir) { msg, e -> Log.e("RideHistory", msg, e) }
         bike = BikeConnection(this)
-        watch = WatchLink(this).also { it.start() }
+        heartRate = HeartRateSensor(this)
     }
 }

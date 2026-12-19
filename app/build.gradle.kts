@@ -12,7 +12,6 @@ android {
     }
 
     defaultConfig {
-        // Must match the wear app's applicationId so the watch and phone can message each other.
         applicationId = "io.ride.trainer"
         minSdk = 33 // Android 13+ (spec PLAT-1): BLE APIs used here need 33
         targetSdk = 37
@@ -42,9 +41,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-
-    implementation("com.google.android.gms:play-services-wearable:20.0.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
 }

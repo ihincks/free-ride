@@ -15,13 +15,13 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
-/** What the rider sees right now, combined from the bike and the watch. */
+/** What the rider sees right now, combined from the bike and the heart-rate sensor (mergeLive). */
 data class LiveMetrics(
     val powerW: Int? = null,
     val cadenceRpm: Int? = null,
     val resistance: Int? = null,
     val heartRate: Int? = null,
-    /** "Watch" or "Bike", whichever heart rate is being shown. */
+    /** "Sensor" or "Bike", whichever heart rate is being shown (HR-5). */
     val heartRateSource: String? = null,
     val kcal: Int? = null,
 )

@@ -8,33 +8,33 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.ride.trainer.ble.BikeMetrics
 import io.ride.trainer.ride.LiveMetrics
 import io.ride.trainer.ride.RideSession
-import io.ride.trainer.watch.WatchData
+import io.ride.trainer.ride.isFresh
+import io.ride.trainer.ride.mergeLive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
-import kotlin.math.roundToInt
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ride = app as RideApp
     val programs = ride.programs
     val history = ride.history
     val bike = ride.bike
-    val watch = ride.watch
+    val heartRate = ride.heartRate
 
     /** Re-evaluate staleness once a second even if no new data arrives. */
     private val ticker = flow { while (true) { emit(SystemClock.elapsedRealtime()); delay(1000) } }
 
-    val live: StateFlow<LiveMetrics> = combine(bike.metrics, watch.data, ticker) { b, w, now -> merge(b, w, now) }
+    val live: StateFlow<LiveMetrics> = combine(bike.metrics, heartRate.reading, ticker) { b, h, now -> mergeLive(b, h, now) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, LiveMetrics())
 
-    val watchFresh: StateFlow<Boolean> = combine(watch.data, ticker) { w, now -> isFresh(w, now) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** The sensor's own heart rate, or null if it has no fresh reading (HR-4). Shown on the home and Heart rate screens. */
+    val sensorBpm: StateFlow<Int?> = combine(heartRate.reading, ticker) { h, now -> h.bpm.takeIf { isFresh(h.updatedAt, now) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
     private val vibrator = app.getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -50,30 +50,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         tone.release()
-    }
-
-    private fun isFresh(w: WatchData, now: Long) = w.receivedAt > 0 && now - w.receivedAt < STALE_MS && w.exerciseRunning
-
-    private fun merge(b: BikeMetrics, w: WatchData, now: Long): LiveMetrics {
-        val bikeFresh = b.updatedAt > 0 && now - b.updatedAt < STALE_MS
-        val watchHr = w.heartRate.takeIf { isFresh(w, now) }
-        val bikeHr = b.heartRate.takeIf { bikeFresh }
-        return LiveMetrics(
-            powerW = b.powerW.takeIf { bikeFresh },
-            cadenceRpm = b.cadenceRpm?.roundToInt().takeIf { bikeFresh },
-            resistance = b.resistance.takeIf { bikeFresh },
-            // Prefer the watch: it's what the user chose. Fall back to the bike's armband.
-            heartRate = watchHr ?: bikeHr,
-            heartRateSource = when {
-                watchHr != null -> "Watch"
-                bikeHr != null -> "Bike"
-                else -> null
-            },
-            kcal = w.totalKcal?.roundToInt()?.takeIf { isFresh(w, now) } ?: b.totalKcal,
-        )
-    }
-
-    companion object {
-        private const val STALE_MS = 5_000L
     }
 }

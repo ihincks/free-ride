@@ -1,6 +1,7 @@
 # Ride: notes for Claude
 
-Personal indoor-cycling app: an Android phone app plus a Wear OS watch app, for a Bowflex C6.
+Personal indoor-cycling app: an Android phone app for a Bowflex C6, with heart rate from a Bluetooth
+sensor (e.g. a Pixel Watch with "Share heart rate" on). There is no watch app any more.
 Sideloaded only. Start with `specs/README.md`.
 
 ## Spec-driven development
@@ -23,12 +24,10 @@ Rules:
 
 ```
 app/   phone app (io.ride.trainer)
-  ble/     BLE scan/connect (BikeConnection) and payload parsers (Parsers): BIKE-*
-  watch/   receives watch messages (WatchLink): WATCH-7..10
+  ble/     BLE scan/connect (BleLink base; BikeConnection, HeartRateSensor) and payload parsers (Parsers): BIKE-*, HR-*
   data/    Program model, JSON repository, starter programs: PROG-*; ride history (RideHistory): HIST-*
-  ride/    ride timer, cues, samples and summary (RideSession, RideData): RIDE-*
-  ui/      Compose screens: Home, Editor, Ride, Devices (bike), History; charts (Charts.kt)
-wear/  watch app (io.ride.trainer.wear namespace, same applicationId): WATCH-1..6
+  ride/    ride timer, cues, samples and summary (RideSession, RideData), live merge (LiveMerge): RIDE-*, HR-5
+  ui/      Compose screens: Home, Editor, Ride, Devices (bike and heart rate), History; charts (Charts.kt)
 specs/ requirements
 ```
 
@@ -36,8 +35,8 @@ specs/ requirements
 
 - Toolchain: JDK 17, Android SDK and Gradle 9.9.4, in `~/.cache/ride-toolchain`. Load it with
   `source ~/.cache/ride-toolchain/env.sh`.
-- `./build.sh` runs unit tests and builds both debug APKs. Output goes to `build.log`.
-- `./install.sh phone` installs over USB. `./install.sh watch IP:PORT` installs over wireless debugging.
+- `./build.sh` runs unit tests and builds the debug APK. Output goes to `build.log`.
+- `./install.sh phone` installs over USB.
 - **Claude's sessions run in a nono sandbox where Gradle cannot run**: it needs a local UDP socket,
   which the sandbox blocks. Don't try to build. Ask the user to run `./build.sh` in their own terminal,
   then read `build.log` to diagnose failures.
@@ -47,11 +46,8 @@ specs/ requirements
 
 - AGP 9.5.3 with built-in Kotlin: don't apply `org.jetbrains.kotlin.android`. Kotlin 2.5.0, Compose BOM 2026.12.00.
 - `compileSdk` is 37.2 (`release(37) { minorApiLevel = 2 }`), because current Compose libraries require 37.1+.
-- minSdk is 33 for both apps (PLAT-1, PLAT-2). The phone's BLE code relies on API 33 signatures
+- minSdk is 33 (PLAT-1). The phone's BLE code relies on API 33 signatures
   (`writeDescriptor(desc, value)`, 3-argument `onCharacteristicChanged`); don't lower minSdk below 33.
-- Phone and watch **must** keep the same `applicationId` and debug signing key (PLAT-4),
-  or Data Layer messages are silently dropped.
-- Watch heart-rate permission differs by version: `BODY_SENSORS` up to API 35, `health.READ_HEART_RATE` on API 36+ (PLAT-6).
 - The C6's Bluetooth protocol hasn't been confirmed yet (open questions in `specs/02-bike.md`).
   Ask the user for the Bike screen's Diagnostics output rather than assuming.
 
@@ -65,6 +61,6 @@ Apache-compatible; flag anything else to the user before adding it.
 ## Devices
 
 These are test devices (PLAT-3), not targets. Code must not special-case a model.
-- Google Pixel 8: primary phone, paired with the watch.
-- Samsung Galaxy A54: test phone on Android 13+, usually without the watch. Samsung battery optimization applies.
-- Google Pixel Watch.
+- Google Pixel 8: primary phone, the watch's companion phone.
+- Samsung Galaxy A54: test phone on Android 13+. Samsung battery optimization applies.
+- Google Pixel Watch 2: heart-rate sensor via Share heart rate.

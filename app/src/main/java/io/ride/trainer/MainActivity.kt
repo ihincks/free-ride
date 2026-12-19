@@ -12,7 +12,11 @@ import io.ride.trainer.ui.RideTheme
 class MainActivity : ComponentActivity() {
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) (application as RideApp).bike.connectSaved()
+        if (granted.values.all { it }) {
+            val app = application as RideApp
+            app.bike.connectSaved() // BIKE-4
+            app.heartRate.connectSaved() // HR-2
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

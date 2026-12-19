@@ -49,6 +49,7 @@ fun HomeScreen(
     onRide: (String) -> Unit,
     onEdit: (String) -> Unit,
     onDevices: () -> Unit,
+    onHeartRate: () -> Unit,
     onHistory: () -> Unit,
 ) {
     val programs by vm.programs.programs.collectAsStateWithLifecycle()
@@ -67,7 +68,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { ConnectionCard(vm, onDevices) }
+            item { ConnectionCard(vm, onDevices, onHeartRate) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = { onRide(Routes.JUST_RIDE) }, modifier = Modifier.weight(1f)) { Text("Just ride") }
@@ -104,10 +105,10 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ConnectionCard(vm: AppViewModel, onDevices: () -> Unit) {
+private fun ConnectionCard(vm: AppViewModel, onDevices: () -> Unit, onHeartRate: () -> Unit) {
     val status by vm.bike.status.collectAsStateWithLifecycle()
-    val live by vm.live.collectAsStateWithLifecycle()
-    val watchFresh by vm.watchFresh.collectAsStateWithLifecycle()
+    val hrStatus by vm.heartRate.status.collectAsStateWithLifecycle()
+    val bpm by vm.sensorBpm.collectAsStateWithLifecycle()
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,15 +131,30 @@ private fun ConnectionCard(vm: AppViewModel, onDevices: () -> Unit) {
                 )
                 FilledTonalButton(onClick = onDevices) { Text("Bike") }
             }
+            status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            // HR-6
             Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(if (watchFresh) TargetColors.good else TargetColors.off)
+                StatusDot(
+                    when {
+                        hrStatus.link == Link.Connected && bpm != null -> TargetColors.good
+                        hrStatus.link != Link.Disconnected -> TargetColors.near
+                        else -> TargetColors.off
+                    }
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (watchFresh) "Watch: ${live.heartRate ?: "--"} bpm"
-                    else "Watch: open Free Ride on the watch and tap Start"
+                    "Heart rate: " + when (hrStatus.link) {
+                        Link.Connected -> "${hrStatus.name ?: "sensor"} · ${bpm ?: "--"} bpm"
+                        Link.Connecting -> "connecting to ${hrStatus.name ?: hrStatus.address}…"
+                        Link.Disconnected ->
+                            if (vm.heartRate.savedAddress != null) "not connected"
+                            else "turn on Share heart rate on the watch (or wear a strap), then tap Heart rate"
+                    },
+                    modifier = Modifier.weight(1f),
                 )
+                FilledTonalButton(onClick = onHeartRate) { Text("Heart rate") }
             }
-            status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            hrStatus.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

@@ -1,0 +1,52 @@
+# Heart rate
+
+Heart rate comes from any standard Bluetooth LE heart-rate sensor: a chest strap, or a watch
+that shares its heart rate as one. The Pixel Watch does this with its "Share heart rate" setting.
+Checked 2026-12-19 with nRF Connect on the Galaxy A54 and a Pixel Watch 2: the watch exposes the
+Heart Rate service (0x180D) with Heart Rate Measurement (0x2A37, notify), and streams heart rate
+from its home screen with no workout running.
+
+## Sensor
+
+- **HR-1** `[impl, unverified]` A Heart rate screen, reached from the home screen, scans for sensors. Like BIKE-1,
+  scanning **must not** filter by service UUID, because a watch may not advertise its services. A scan runs
+  for at most 20 seconds, and the rider can stop it sooner. Devices with a name, or that advertise the Heart Rate
+  service (0x180D), are listed. Those advertising 0x180D come first; within each group, stronger signal comes first.
+- **HR-2** `[impl, unverified]` Tapping a device connects to it and remembers it as *the heart-rate sensor*,
+  separately from the bike. Connecting, reconnecting and forgetting work as for the bike (BIKE-4, BIKE-5, BIKE-6):
+  auto-connect at launch, retry every 5 seconds after an unrequested drop, and Disconnect, Reconnect and Forget buttons.
+- **HR-3** `[impl, unverified]` After discovering services, the app subscribes to Heart Rate Measurement (0x2A37).
+  If the device has none, the Heart rate screen says "No heart-rate service found".
+  Parsing follows the Bluetooth Heart Rate spec: flag bit 0 selects an 8-bit or 16-bit value; 0 means not available.
+- **HR-4** `[impl, unverified]` A sensor reading older than 5 seconds is stale and **must not** be shown.
+- **HR-5** `[impl, unverified]` When fresh sensor heart rate is available, it takes priority over the bike's
+  heart rate. Otherwise the bike's is used. The ride screen labels the source ("Sensor" or "Bike").
+- **HR-6** `[impl, unverified]` The home screen has a heart-rate line showing the sensor's state and current bpm.
+  With no sensor set up, it tells the rider to turn on Share heart rate on the watch (or wear a strap) and tap
+  Heart rate. Everything else works normally without a sensor.
+- **HR-7** `[impl, unverified]` The Heart rate screen shows the connection state, the services found, the current
+  heart rate, and the last raw packet (hex), as BIKE-13 does for the bike.
+
+## Removed: Wear OS watch app
+
+Removed 2026-12-19. The custom Wear OS app (`wear/`) was replaced by the watch's built-in heart-rate
+sharing (HR-1 to HR-7), which needs no watch app, no matching signing key, and works with any strap.
+The watch app is in git history if it's ever needed again. It also sent calories; those now come from the bike only (RIDE-13).
+
+- ~~**WATCH-1**~~ *Removed.* The watch app had one screen with heart rate, a status line and Start/Stop.
+- ~~**WATCH-2**~~ *Removed.* Start began a Health Services `BIKING_STATIONARY` exercise recording heart rate and calories.
+- ~~**WATCH-3**~~ *Removed.* The exercise ran in a `health` foreground service.
+- ~~**WATCH-4**~~ *Removed.* The exercise requested `HEART_RATE_5_SECONDS` batching.
+- ~~**WATCH-5**~~ *Removed.* Updates were sent with `MessageClient` on `/ride/telemetry` and `/ride/state`.
+- ~~**WATCH-6**~~ *Removed.* The connected-node list was cached for 30 seconds.
+- ~~**WATCH-7**~~ *Removed.* Watch data was fresh within 5 seconds while the exercise ran. Replaced by HR-4.
+- ~~**WATCH-8**~~ *Removed.* Watch heart rate took priority over the bike's. Replaced by HR-5.
+- ~~**WATCH-9**~~ *Removed.* The phone listened for watch messages while running.
+- ~~**WATCH-10**~~ *Removed.* The home screen explained how to start the watch. Replaced by HR-6.
+
+## Open questions
+
+- Can the Pixel 8, which is the watch's paired companion phone, connect to its shared heart rate the same way
+  the A54 can? Assumed yes; not tested.
+- Does the Pixel Watch stop sharing after a while, or when the watch screen turns off?
+- How often does the watch send updates, and does it include RR intervals?

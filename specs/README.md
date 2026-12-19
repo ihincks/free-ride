@@ -8,7 +8,7 @@ when they disagree, either the code has a bug or the spec needs a deliberate cha
 | [00-overview.md](00-overview.md) | — | Purpose, scope, non-goals, glossary |
 | [01-platform.md](01-platform.md) | `PLAT` | Supported devices and OS versions, permissions, build |
 | [02-bike.md](02-bike.md) | `BIKE` | Finding, connecting to and reading data from the bike |
-| [03-watch.md](03-watch.md) | `WATCH` | Heart rate from a Wear OS watch |
+| [03-heart-rate.md](03-heart-rate.md) | `HR` (`WATCH` removed) | Heart rate from a Bluetooth sensor or watch |
 | [04-programs.md](04-programs.md) | `PROG` | Workout programs: model, storage, editing |
 | [05-ride.md](05-ride.md) | `RIDE` | Running a ride: timer, targets, cues, summary |
 | [06-history.md](06-history.md) | `HIST` | Saved rides: storage, list, detail |

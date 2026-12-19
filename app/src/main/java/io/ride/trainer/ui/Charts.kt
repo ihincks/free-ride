@@ -1,0 +1,505 @@
+package io.ride.trainer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.ride.trainer.data.Segment
+import io.ride.trainer.data.formatDuration
+import io.ride.trainer.ride.LineRun
+import io.ride.trainer.ride.RideSample
+import io.ride.trainer.ride.Span
+import io.ride.trainer.ride.chartRange
+import io.ride.trainer.ride.lineRuns
+import io.ride.trainer.ride.programTerrain
+import io.ride.trainer.ride.rideTerrain
+import io.ride.trainer.ride.shortDuration
+import io.ride.trainer.ride.smoothTerrain
+import io.ride.trainer.ride.spans
+import io.ride.trainer.ride.spreadLabels
+import io.ride.trainer.ride.terrainHeightAt
+import io.ride.trainer.ride.terrainRange
+import kotlin.math.atan2
+import kotlin.math.max
+
+/**
+ * Series colors are steps from the dataviz reference palette, one hue per metric, chosen separately for
+ * light and dark surfaces. The terrain uses its own earth colors.
+ */
+@Immutable
+data class ChartPalette(
+    val heartRate: Color,
+    val power: Color,
+    val cadence: Color,
+    val resistance: Color,
+    val sky: Color,
+    val grass: Color,
+    val soilTop: Color,
+    val soilBottom: Color,
+    /** What the terrain still to come is blended toward. */
+    val muted: Color,
+)
+
+private val DarkCharts = ChartPalette(
+    heartRate = Color(0xFFE24D8B), power = Color(0xFFE76624), cadence = Color(0xFF338CED), resistance = Color(0xFF9887EF),
+    sky = Color(0xFF338CED), grass = Color(0xFF6DBE45), soilTop = Color(0xFF7A5A3A), soilBottom = Color(0xFF3B2A1B),
+    muted = Color(0xFF4A4A4A),
+)
+private val LightCharts = ChartPalette(
+    heartRate = Color(0xFFEE7FAC), power = Color(0xFFF47230), cadence = Color(0xFF257DE0), resistance = Color(0xFF6A4CE2),
+    sky = Color(0xFF257DE0), grass = Color(0xFF4E9A2E), soilTop = Color(0xFF9C7650), soilBottom = Color(0xFF5A3F2B),
+    muted = Color(0xFF8E8E8E),
+)
+
+@Composable
+fun chartPalette(): ChartPalette = if (isSystemInDarkTheme()) DarkCharts else LightCharts
+
+/** Width of the right-hand margin that holds live values (RIDE-8). */
+private val Gutter = 76.dp
+
+/** What live values need (RIDE-8, RIDE-9). Null for a saved ride, which shows none. */
+@Immutable
+data class LiveContext(val segment: Segment?, val heartRateSource: String?)
+
+/** Single-line text that shrinks to fit its box (RIDE-16). Tabular digits stop the countdown jittering. */
+@Composable
+fun FitText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    maxSize: TextUnit = 120.sp,
+    weight: FontWeight = FontWeight.Bold,
+    align: Alignment = Alignment.CenterStart,
+) {
+    val c = color.takeOrElse { LocalContentColor.current }
+    Box(modifier, contentAlignment = align) {
+        BasicText(
+            text,
+            style = TextStyle(color = c, fontWeight = weight, fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = maxSize, stepSize = 2.sp),
+        )
+    }
+}
+
+/**
+ * RIDE-16: in landscape, [info] and [controls] stack on the left with [charts] on the right.
+ * In portrait, everything stacks: info, charts, controls. Neither scrolls.
+ */
+@Composable
+fun AdaptiveRideLayout(
+    modifier: Modifier,
+    info: @Composable (Modifier) -> Unit,
+    charts: @Composable (Modifier) -> Unit,
+    controls: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        if (maxWidth > maxHeight) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    info(Modifier.weight(1f).fillMaxWidth())
+                    controls()
+                }
+                charts(Modifier.weight(0.58f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                info(Modifier.weight(1f).fillMaxWidth())
+                charts(Modifier.weight(1.1f).fillMaxWidth())
+                controls()
+            }
+        }
+    }
+}
+
+/** One line on a chart, with its own scale (RIDE-18). */
+private class Series(
+    val name: String,
+    val unit: String,
+    val color: Color,
+    val value: (RideSample) -> Int?,
+    /** Extra small text under the live value. */
+    val note: (LiveContext) -> String? = { null },
+)
+
+/** RIDE-17, RIDE-18, RIDE-19: terrain, effort and heart rate, on one time axis. */
+@Composable
+fun RideCharts(
+    segments: List<Segment>,
+    samples: List<RideSample>,
+    endSec: Int,
+    /** Current position in seconds, read at draw time; null for a saved ride (HIST-8). */
+    markerSec: (() -> Float)?,
+    live: LiveContext?,
+    modifier: Modifier,
+) {
+    val palette = chartPalette()
+    val spans = remember(segments) { spans(segments) }
+    val effort = remember(palette) {
+        listOf(
+            Series("Power", "W", palette.power, { it.powerW }),
+            Series("Cadence", "rpm", palette.cadence, { it.cadenceRpm }),
+            Series("Resistance", "lvl", palette.resistance, { it.resistance }),
+        )
+    }
+    val heart = remember(palette) {
+        listOf(Series("Heart rate", "bpm", palette.heartRate, { it.heartRate }, note = { it.heartRateSource }))
+    }
+    val gutter = Gutter
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TerrainChart(spans, samples, endSec, markerSec, palette, live, gutter, Modifier.weight(1.6f).fillMaxWidth())
+        SeriesChart("Effort", effort, samples, endSec, axis = false, live, gutter, Modifier.weight(1.4f).fillMaxWidth())
+        SeriesChart("Heart rate (bpm)", heart, samples, endSec, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth())
+        // Lines up with the plots, which end where the live-value margin starts.
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp + gutter)) {
+            AxisLabel("0:00")
+            Spacer(Modifier.weight(1f))
+            AxisLabel(formatDuration(endSec))
+        }
+    }
+}
+
+@Composable
+private fun AxisLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun ChartFrame(
+    title: @Composable () -> Unit,
+    modifier: Modifier,
+    background: Brush = SolidColor(MaterialTheme.colorScheme.surfaceContainer),
+    content: @Composable (Modifier) -> Unit,
+) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(background)) {
+        content(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 4.dp))
+        Box(Modifier.padding(start = 10.dp, top = 3.dp)) { title() }
+    }
+}
+
+@Composable
+private fun ChartTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** RIDE-17: climbs, flats and descents, styled as a landscape cross-section. */
+@Composable
+private fun TerrainChart(
+    spans: List<Span>,
+    samples: List<RideSample>,
+    endSec: Int,
+    markerSec: (() -> Float)?,
+    palette: ChartPalette,
+    live: LiveContext?,
+    gutter: Dp,
+    modifier: Modifier,
+) {
+    val program = spans.isNotEmpty()
+    val corners = remember(spans, samples) { if (program) programTerrain(spans) else rideTerrain(samples) }
+    val ridgePoints = remember(corners, endSec) { smoothTerrain(corners, endSec) }
+    val measurer = rememberTextMeasurer()
+    val slabStyle = MaterialTheme.typography.labelMedium.copy(
+        color = Color(0xFFF5EEDF),
+        fontWeight = FontWeight.SemiBold,
+        shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 4f),
+    )
+    val ink = MaterialTheme.colorScheme.onSurface
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val sky = Brush.verticalGradient(listOf(lerp(surface, palette.sky, 0.22f), surface))
+
+    ChartFrame({ ChartTitle(if (program) "Terrain" else "Terrain · resistance ridden") }, modifier, sky) { m ->
+        Spacer(m.drawWithCache {
+            val plotW = size.width - gutter.toPx()
+            val h = size.height
+            val end = max(endSec, 1).toFloat()
+            val range = terrainRange(corners, endSec)
+            fun x(sec: Float) = sec / end * plotW
+            fun y(v: Float) = h - (v - range.start) / (range.endInclusive - range.start) * h
+
+            val ridge = Path()
+            val ground = Path()
+            ridgePoints.forEachIndexed { i, (t, v) ->
+                if (i == 0) {
+                    ridge.moveTo(x(t), y(v))
+                    ground.moveTo(x(t), h)
+                } else {
+                    ridge.lineTo(x(t), y(v))
+                }
+                ground.lineTo(x(t), y(v))
+            }
+            ridgePoints.lastOrNull()?.let { ground.lineTo(x(it.first), h) }
+            ground.close()
+
+            // The soil gradient runs from the highest point of the ridge down to the bottom.
+            val top = corners.minOfOrNull { y(it.second) } ?: 0f
+            val soil = Brush.verticalGradient(listOf(palette.soilTop, palette.soilBottom), top, h)
+            val soilMuted = Brush.verticalGradient(
+                listOf(lerp(palette.soilTop, palette.muted, 0.6f), lerp(palette.soilBottom, palette.muted, 0.6f)), top, h,
+            )
+            val grassMuted = lerp(palette.grass, palette.muted, 0.6f)
+            val ridgeStroke = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+            // Thin seams between segments, so each reads as its own slab of ground.
+            val seams = spans.dropLast(1).map { s ->
+                val sx = x(s.endSec.toFloat())
+                Offset(sx, y(terrainHeightAt(ridgePoints, s.endSec.toFloat())) + 3.dp.toPx()) to Offset(sx, h)
+            }
+
+            // Slab labels: "R45" over "3 min" if both fit under the ridge, else just the length, else nothing.
+            val pad = 3.dp.toPx()
+            val slabLabels = spans.flatMap { s ->
+                val l = x(s.startSec.toFloat())
+                val r = x(s.endSec.toFloat())
+                val lowestRidge = (ridgePoints.filter { it.first >= s.startSec && it.first <= s.endSec }.map { y(it.second) } +
+                    listOf(s.startSec, s.endSec).map { y(terrainHeightAt(ridgePoints, it.toFloat())) }).max()
+                val room = h - pad - (lowestRidge + ridgeStroke.width + pad)
+                val lines = listOfNotNull(s.segment.targetResistance?.let { "R$it" }, shortDuration(s.endSec - s.startSec))
+                val layouts = lines.map { measurer.measure(it, slabStyle) }
+                val fit = listOf(layouts, layouts.takeLast(1)).firstOrNull { ls ->
+                    ls.all { it.size.width <= r - l - 2 * pad } && ls.sumOf { it.size.height } <= room
+                } ?: return@flatMap emptyList()
+                var bottom = h - pad
+                fit.reversed().map { lay ->
+                    bottom -= lay.size.height
+                    lay to Offset((l + r) / 2 - lay.size.width / 2f, bottom)
+                }
+            }
+
+            onDrawBehind {
+                if (ridgePoints.isEmpty()) return@onDrawBehind
+                val pos = markerSec?.invoke()
+                if (pos == null) {
+                    drawPath(ground, soil)
+                    drawPath(ridge, palette.grass, style = ridgeStroke)
+                } else {
+                    // Ridden ground in full color, the rest muted.
+                    val mx = x(pos)
+                    clipRect(left = mx) {
+                        drawPath(ground, soilMuted)
+                        drawPath(ridge, grassMuted, style = ridgeStroke)
+                    }
+                    clipRect(right = mx) {
+                        drawPath(ground, soil)
+                        drawPath(ridge, palette.grass, style = ridgeStroke)
+                    }
+                }
+                seams.forEach { (a, b) -> drawLine(Color.Black.copy(alpha = 0.28f), a, b, strokeWidth = 1.5.dp.toPx()) }
+                slabLabels.forEach { (lay, at) -> drawText(lay, topLeft = at) }
+
+                if (pos != null) {
+                    val mx = x(pos)
+                    val my = y(terrainHeightAt(ridgePoints, pos))
+                    drawLine(ink.copy(alpha = 0.35f), Offset(mx, 0f), Offset(mx, h), strokeWidth = 1.dp.toPx())
+                    // Tilt the bike with the ridge, measured on screen so it matches what's drawn.
+                    val d = end * 0.01f
+                    val angle = Math.toDegrees(
+                        atan2(
+                            (y(terrainHeightAt(ridgePoints, pos + d)) - y(terrainHeightAt(ridgePoints, pos - d))).toDouble(),
+                            (x(pos + d) - x(pos - d)).toDouble(),
+                        )
+                    ).toFloat().coerceIn(-35f, 35f)
+                    // Wheels rest on top of the ridge line.
+                    drawBicycle(Offset(mx, my - ridgeStroke.width / 2), angle, ink, surface)
+                }
+            }
+        })
+    }
+}
+
+/** RIDE-18 lines, each labelled just right of its head (RIDE-8), or with its name for a saved ride (HIST-8). */
+@Composable
+private fun SeriesChart(
+    title: String,
+    series: List<Series>,
+    samples: List<RideSample>,
+    endSec: Int,
+    axis: Boolean,
+    live: LiveContext?,
+    gutter: Dp,
+    modifier: Modifier,
+) {
+    val ranges = remember(samples, series) { series.map { s -> chartRange(samples.mapNotNull(s.value), emptyList()) } }
+    val measurer = rememberTextMeasurer()
+    val valueStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+    val smallStyle = MaterialTheme.typography.labelSmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+
+    ChartFrame({ ChartTitle(title) }, modifier) { m ->
+        if (samples.isEmpty() && live == null) {
+            Box(m, contentAlignment = Alignment.Center) { AxisLabel("No data") }
+            return@ChartFrame
+        }
+        Spacer(m.drawWithCache {
+            val plotW = size.width - gutter.toPx()
+            val h = size.height
+            val end = max(endSec, 1).toFloat()
+            fun x(sec: Int) = sec / end * plotW
+            fun y(r: IntRange, v: Int) = h - (v - r.first).toFloat() / (r.last - r.first) * h
+            val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val last = samples.lastOrNull()
+
+            // Missing stretches run along the bottom, inset so the dashes aren't clipped.
+            val bottom = h - stroke.width / 2
+            val dashes = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+
+            class Line(val color: Color, val solid: Path, val dashed: Path, val dots: List<Offset>, val head: Offset?, val end: Offset?)
+            val lines = series.mapIndexed { i, s ->
+                val r = ranges[i]
+                fun point(t: Int, v: Int) = Offset(x(t), if (r != null) y(r, v) else bottom)
+                val solid = Path()
+                val dashed = Path()
+                val dots = mutableListOf<Offset>()
+                val runs = lineRuns(samples, s.value)
+                runs.forEachIndexed { k, run ->
+                    when (run) {
+                        is LineRun.Data -> {
+                            run.points.forEachIndexed { j, (t, v) ->
+                                if (j == 0) solid.moveTo(x(t), point(t, v).y) else solid.lineTo(x(t), point(t, v).y)
+                            }
+                            // A lone reading has no line; mark it so it isn't lost.
+                            if (run.points.size == 1) dots += point(run.points[0].first, run.points[0].second)
+                        }
+                        is LineRun.Missing -> {
+                            // RIDE-18: down from the reading before, along the bottom, back up to the reading after.
+                            val before = (runs.getOrNull(k - 1) as? LineRun.Data)?.points?.last()
+                            val after = (runs.getOrNull(k + 1) as? LineRun.Data)?.points?.first()
+                            if (before != null) {
+                                dashed.moveTo(x(before.first), point(before.first, before.second).y)
+                                dashed.lineTo(x(run.fromSec), bottom)
+                            } else {
+                                dashed.moveTo(x(run.fromSec), bottom)
+                            }
+                            dashed.lineTo(x(run.toSec), bottom)
+                            after?.let { dashed.lineTo(x(it.first), point(it.first, it.second).y) }
+                        }
+                    }
+                }
+                val lastRun = runs.lastOrNull()
+                val head = (lastRun as? LineRun.Data)?.points?.last()?.let { (t, v) -> point(t, v) }
+                val end = head ?: (lastRun as? LineRun.Missing)?.let { Offset(x(it.toSec), bottom) }
+                Line(s.color, solid, dashed, dots, head, end)
+            }
+
+            // Labels sit just right of each line's head, in the line's color, nudged apart vertically if they'd overlap.
+            val gap = 6.dp.toPx()
+            val layouts = series.map { s ->
+                val text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = s.color)) {
+                        if (live == null) {
+                            append(s.name)
+                        } else {
+                            append(last?.let(s.value)?.toString() ?: "--")
+                            withStyle(smallStyle.toSpanStyle()) {
+                                append(" ${s.unit}")
+                                s.note(live)?.let { append("\n$it") }
+                            }
+                        }
+                    }
+                }
+                measurer.measure(text, valueStyle)
+            }
+            // A line that currently has no reading has its "--" label at the end of its dashes.
+            val anchors = lines.map { it.end ?: Offset(0f, bottom) }
+            val centers = spreadLabels(anchors.map { it.y }, layouts.map { it.size.height.toFloat() }, h, 1.dp.toPx())
+
+            val axisLabels = if (axis) ranges.firstOrNull()?.let { r ->
+                listOf(
+                    measurer.measure(r.last.toString(), smallStyle.copy(color = muted)) to true,
+                    measurer.measure(r.first.toString(), smallStyle.copy(color = muted)) to false,
+                )
+            } else null
+
+            onDrawBehind {
+                axisLabels?.forEach { (lay, atTop) ->
+                    drawText(lay, topLeft = Offset(2.dp.toPx(), if (atTop) 0f else h - lay.size.height))
+                }
+                lines.forEach { line ->
+                    drawPath(line.dashed, line.color.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx(), pathEffect = dashes))
+                    drawPath(line.solid, line.color, style = stroke)
+                    line.dots.forEach { drawCircle(line.color, radius = 2.dp.toPx(), center = it) }
+                    line.head?.let { drawHead(it, line.color, surface) }
+                }
+                layouts.forEachIndexed { i, lay ->
+                    val lx = (anchors[i].x + gap).coerceAtMost(size.width - lay.size.width)
+                    drawText(lay, topLeft = Offset(lx, centers[i] - lay.size.height / 2f))
+                }
+            }
+        })
+    }
+}
+
+/**
+ * RIDE-17: a small side-on bicycle whose wheels touch the ground at [ground], tilted by [degrees].
+ * Each stroke is drawn twice, wide in [halo] then thin in [color], so it stands out on any ground.
+ */
+private fun DrawScope.drawBicycle(ground: Offset, degrees: Float, color: Color, halo: Color) {
+    val r = 4.5.dp.toPx() // wheel radius
+    fun p(xDp: Float, yDp: Float) = Offset(ground.x + xDp.dp.toPx(), ground.y - r - yDp.dp.toPx())
+    val rear = p(-6.5f, 0f)
+    val front = p(6.5f, 0f)
+    val crank = p(-0.5f, 0f)
+    val seat = p(-3f, 6.5f)
+    val head = p(4.5f, 6.5f)
+    val tubes = listOf(rear to crank, rear to seat, crank to seat, seat to head, crank to head, head to front,
+        p(-4.5f, 7.5f) to p(-1.5f, 7.5f), // saddle
+        head to p(6f, 8.5f)) // handlebar
+    rotate(degrees, pivot = ground) {
+        for ((width, c) in listOf(3.5.dp.toPx() to halo, 1.6.dp.toPx() to color)) {
+            listOf(rear, front).forEach { drawCircle(c, radius = r, center = it, style = Stroke(width)) }
+            tubes.forEach { (a, b) -> drawLine(c, a, b, strokeWidth = width, cap = StrokeCap.Round) }
+        }
+    }
+}
+
+private fun DrawScope.drawHead(at: Offset, color: Color, ring: Color) {
+    drawCircle(ring, radius = 4.5.dp.toPx(), center = at)
+    drawCircle(color, radius = 3.dp.toPx(), center = at)
+}

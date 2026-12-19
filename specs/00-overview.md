@@ -8,12 +8,12 @@ the rider can create, edit and save. It is installed by sideloading and is not p
 
 ## Components
 
-- **Phone app** (`app/`): connects to the bike over Bluetooth Low Energy and to the watch over
-  the Wearable Data Layer. Runs programs and shows the ride.
-- **Watch app** (`wear/`): measures heart rate on a Wear OS watch and streams it to the phone.
+- **Phone app** (`app/`): connects over Bluetooth Low Energy to the bike and, optionally, to a
+  heart-rate sensor. Runs programs and shows the ride.
 
-The watch is optional. Without it, the phone uses heart rate from the bike if the bike provides one
-(the C6 relays its bundled armband).
+The heart-rate sensor can be a chest strap or a watch sharing its heart rate, such as a Pixel Watch
+with "Share heart rate" turned on. There is no watch app (see 03-heart-rate.md). Without a sensor,
+the phone uses heart rate from the bike if the bike provides one (the C6 relays its bundled armband).
 
 ## Scope
 
@@ -37,4 +37,4 @@ In scope:
 - **CPS / CSC**: Bluetooth Cycling Power (0x1818) and Cycling Speed & Cadence (0x1816) services.
 - **Resistance level**: the C6 console's 0–100 knob position.
 - **Segment**: one timed block of a program, with optional targets.
-- **Stale**: a reading too old to show (see BIKE-12 and WATCH-7).
+- **Stale**: a reading too old to show (see BIKE-12 and HR-4).

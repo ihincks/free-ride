@@ -26,25 +26,65 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
+import io.ride.trainer.ble.BleLink
 import io.ride.trainer.ble.FoundDevice
 import io.ride.trainer.ble.Gatt
 import io.ride.trainer.ble.Link
 
 /** Pick the bike, and see exactly what it sends (useful while we learn the C6's protocol). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DevicesScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val status by vm.bike.status.collectAsStateWithLifecycle()
-    val found by vm.bike.scanResults.collectAsStateWithLifecycle()
-    val scanning by vm.bike.scanning.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
+    DeviceScreen(
+        title = "Bike",
+        link = vm.bike,
+        liveText = "Power ${live.powerW ?: "--"} W · Cadence ${live.cadenceRpm ?: "--"} rpm · " +
+            "Resistance ${live.resistance ?: "--"} · HR ${live.heartRate ?: "--"}",
+        forgetLabel = "Forget bike",
+        hint = "Pedal the C6 for a few seconds to wake its console, then scan. Likely bikes are listed first.",
+        likelyTag = "bike?",
+        onBack = onBack,
+    )
+}
 
-    DisposableEffect(Unit) { onDispose { vm.bike.stopScan() } }
+/** Pick a heart-rate sensor: a strap, or a watch sharing its heart rate (03-heart-rate.md). */
+@Composable
+fun HeartRateScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val bpm by vm.sensorBpm.collectAsStateWithLifecycle()
+    DeviceScreen(
+        title = "Heart rate",
+        link = vm.heartRate,
+        liveText = "Heart rate ${bpm ?: "--"} bpm",
+        forgetLabel = "Forget sensor",
+        hint = "On a Pixel Watch, turn on Share heart rate in the watch's settings and keep that screen open " +
+            "while you scan. A chest strap just needs to be worn. Devices that advertise heart rate are listed first.",
+        likelyTag = "heart rate",
+        onBack = onBack,
+    )
+}
+
+/** Connection card, diagnostics (BIKE-13, HR-7) and scan list, shared by the bike and the heart-rate sensor. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeviceScreen(
+    title: String,
+    link: BleLink,
+    liveText: String,
+    forgetLabel: String,
+    hint: String,
+    likelyTag: String,
+    onBack: () -> Unit,
+) {
+    val status by link.status.collectAsStateWithLifecycle()
+    val found by link.scanResults.collectAsStateWithLifecycle()
+    val scanning by link.scanning.collectAsStateWithLifecycle()
+
+    DisposableEffect(link) { onDispose { link.stopScan() } }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Bike") },
+                title = { Text(title) },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
             )
         }
@@ -66,21 +106,16 @@ fun DevicesScreen(vm: AppViewModel, onBack: () -> Unit) {
                             style = MaterialTheme.typography.titleMedium,
                         )
                         status.source?.let { Text("Reading data from: $it") }
-                        if (status.link == Link.Connected) {
-                            Text(
-                                "Power ${live.powerW ?: "--"} W · Cadence ${live.cadenceRpm ?: "--"} rpm · " +
-                                    "Resistance ${live.resistance ?: "--"} · HR ${live.heartRate ?: "--"}"
-                            )
-                        }
+                        if (status.link == Link.Connected) Text(liveText)
                         status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (status.link != Link.Disconnected) {
-                                OutlinedButton(onClick = vm.bike::disconnect) { Text("Disconnect") }
-                            } else if (vm.bike.savedAddress != null) {
-                                Button(onClick = vm.bike::connectSaved) { Text("Reconnect") }
+                                OutlinedButton(onClick = link::disconnect) { Text("Disconnect") }
+                            } else if (link.savedAddress != null) {
+                                Button(onClick = link::connectSaved) { Text("Reconnect") }
                             }
-                            if (vm.bike.savedAddress != null) {
-                                TextButton(onClick = vm.bike::forget) { Text("Forget bike") }
+                            if (link.savedAddress != null) {
+                                TextButton(onClick = link::forget) { Text(forgetLabel) }
                             }
                         }
                     }
@@ -104,28 +139,28 @@ fun DevicesScreen(vm: AppViewModel, onBack: () -> Unit) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Nearby devices", style = MaterialTheme.typography.titleMedium)
-                    if (scanning) OutlinedButton(onClick = vm.bike::stopScan) { Text("Stop scan") }
-                    else Button(onClick = vm.bike::startScan) { Text("Scan") }
+                    if (scanning) OutlinedButton(onClick = link::stopScan) { Text("Stop scan") }
+                    else Button(onClick = link::startScan) { Text("Scan") }
                 }
             }
             item {
                 Text(
-                    "Pedal the C6 for a few seconds to wake its console, then scan. Likely bikes are listed first.",
+                    hint,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(found.filter { it.name != null || it.looksLikeBike }, key = { it.address }) { d ->
-                DeviceRow(d) { vm.bike.connect(d.address, d.name) }
+            items(found.filter { it.name != null || link.isLikely(it) }, key = { it.address }) { d ->
+                DeviceRow(d, if (link.isLikely(d)) likelyTag else null) { link.connect(d.address, d.name) }
             }
         }
     }
 }
 
 @Composable
-private fun DeviceRow(d: FoundDevice, onClick: () -> Unit) {
+private fun DeviceRow(d: FoundDevice, tag: String?, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(16.dp)) {
-            Text((d.name ?: "Unnamed") + if (d.looksLikeBike) "  (bike?)" else "", style = MaterialTheme.typography.titleMedium)
+            Text((d.name ?: "Unnamed") + if (tag != null) "  ($tag)" else "", style = MaterialTheme.typography.titleMedium)
             Text(
                 "${d.address} · ${d.rssi} dBm" +
                     if (d.services.isNotEmpty()) " · " + d.services.joinToString { Gatt.describe(it) } else "",

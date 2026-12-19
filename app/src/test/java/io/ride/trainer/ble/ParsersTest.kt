@@ -1,7 +1,9 @@
 package io.ride.trainer.ble
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Bluetooth payload parsing. See specs/02-bike.md. */
@@ -59,6 +61,31 @@ class ParsersTest {
     fun heartRate_8and16bit() {
         assertEquals(72, Parsers.heartRate(bytes(0x00, 72)))
         assertEquals(300, Parsers.heartRate(bytes(0x01, 0x2C, 0x01)))
+    }
+
+    @Test // HR-3
+    fun heartRate_ignoresTrailingRrIntervals() {
+        // flags 0x10: 8-bit HR, RR intervals present. HR 63, one RR interval of 1000/1024 s.
+        assertEquals(63, Parsers.heartRate(bytes(0x10, 63, 0xE8, 0x03)))
+    }
+
+    @Test // HR-3
+    fun heartRate_truncatedPacketIsNull() {
+        assertNull(Parsers.heartRate(bytes(0x00)))
+        assertNull(Parsers.heartRate(bytes(0x01, 0x2C)))
+    }
+
+    @Test // HR-1
+    fun heartRateSensorsAreRecognisedByAdvertisedService() {
+        assertTrue(looksLikeHeartRateSensor(FoundDevice("A", "Strap", -50, listOf(Gatt.HRS))))
+        assertFalse(looksLikeHeartRateSensor(FoundDevice("B", "Pixel Watch 2", -50, emptyList())))
+    }
+
+    @Test // BIKE-2
+    fun bikesAreRecognisedByServiceOrName() {
+        assertTrue(looksLikeBike(FoundDevice("A", null, -50, listOf(Gatt.FTMS))))
+        assertTrue(looksLikeBike(FoundDevice("B", "Bowflex C6", -50, emptyList())))
+        assertFalse(looksLikeBike(FoundDevice("C", "Pixel Watch 2", -50, listOf(Gatt.HRS))))
     }
 
     @Test // BIKE-11

@@ -37,7 +37,7 @@
   value is written just to the right of the line's head, in the line's color, e.g. "142 bpm". Labels that
   would overlap are moved apart vertically; the colors tell them apart. The charts keep a margin on the
   right so a label at the end of the axis still fits. A value with no fresh reading shows "--".
-  Heart rate also shows its source (Watch or Bike).
+  Heart rate also shows its source (Sensor or Bike, HR-5).
 - **RIDE-9** `[impl, unverified]` The resistance and cadence arrows (RIDE-7) are colored by how close the live value
   is to its target:
 
@@ -64,8 +64,8 @@
 
   Lines with no data are hidden. Values are sampled once per ridden second.
   Average cadence leaves out samples where cadence is 0.
-- **RIDE-13** `[impl, unverified]` Calories are the change during the ride in the watch's total,
-  or the bike's if there's no fresh watch data.
+- **RIDE-13** `[impl, unverified]` Calories are the change during the ride in the bike's total.
+  (They used to come from the watch's total when available. Changed 2026-12-19, when the watch app was removed.)
 - **RIDE-14** `[impl, unverified]` Closing the summary returns to the home screen. The ride is saved to history
   (HIST-1) unless the rider discards it (HIST-2).
 

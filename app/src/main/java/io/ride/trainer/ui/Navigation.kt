@@ -10,6 +10,7 @@ import io.ride.trainer.AppViewModel
 object Routes {
     const val HOME = "home"
     const val DEVICES = "devices"
+    const val HEART_RATE = "heart-rate"
     const val EDIT = "edit/{id}"
     const val RIDE = "ride/{id}"
     const val NEW = "new"
@@ -32,6 +33,7 @@ fun RideNavHost() {
                 onRide = { nav.navigate(Routes.ride(it)) },
                 onEdit = { nav.navigate(Routes.edit(it)) },
                 onDevices = { nav.navigate(Routes.DEVICES) },
+                onHeartRate = { nav.navigate(Routes.HEART_RATE) },
                 onHistory = { nav.navigate(Routes.HISTORY) },
             )
         }
@@ -43,6 +45,9 @@ fun RideNavHost() {
         }
         composable(Routes.DEVICES) {
             DevicesScreen(vm = vm, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.HEART_RATE) {
+            HeartRateScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable(Routes.EDIT) { entry ->
             val id = entry.arguments?.getString("id") ?: Routes.NEW
