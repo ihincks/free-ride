@@ -12,6 +12,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -23,8 +27,6 @@ import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
-    const val DEVICES = "devices"
-    const val HEART_RATE = "heart-rate"
     const val EDIT = "edit/{id}"
     const val RIDE = "ride/{id}"
     const val NEW = "new"
@@ -36,7 +38,8 @@ object Routes {
 }
 
 /** HIST-14: labels for the pager's pages, left to right. */
-private val TABS = listOf("Programs", "History", "Calendar")
+private val TABS = listOf("Programs", "History", "Calendar", "Devices")
+private const val DEVICES_PAGE = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,9 +48,12 @@ fun RideNavHost() {
     val vm: AppViewModel = viewModel()
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            // HIST-11: home, history list and history calendar are side-by-side pages.
+            // HIST-11: home, history list, history calendar and devices are side-by-side pages.
             val pager = rememberPagerState(pageCount = { TABS.size })
             val scope = rememberCoroutineScope()
+            // BIKE-14: which Devices panel is showing; the home status icons (BIKE-15) pick it.
+            var panel by rememberSaveable { mutableStateOf(DevicePanel.Bike) }
+            val toDevices: (DevicePanel) -> Unit = { panel = it; scope.launch { pager.animateScrollToPage(DEVICES_PAGE) } }
             BackHandler(enabled = pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
             Scaffold(
                 topBar = {
@@ -73,23 +79,23 @@ fun RideNavHost() {
                             vm = vm,
                             onRide = { nav.navigate(Routes.ride(it)) },
                             onEdit = { nav.navigate(Routes.edit(it)) },
-                            onDevices = { nav.navigate(Routes.DEVICES) },
-                            onHeartRate = { nav.navigate(Routes.HEART_RATE) },
+                            onDevices = { toDevices(DevicePanel.Bike) },
+                            onHeartRate = { toDevices(DevicePanel.HeartRate) },
                         )
                         1 -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
-                        else -> HistoryCalendarScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
+                        2 -> HistoryCalendarScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
+                        else -> DevicesScreen(
+                            vm = vm,
+                            panel = panel,
+                            onPanel = { panel = it },
+                            active = pager.currentPage == DEVICES_PAGE,
+                        )
                     }
                 }
             }
         }
         composable(Routes.HISTORY_RIDE) { entry ->
             HistoryDetailScreen(vm = vm, rideId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
-        }
-        composable(Routes.DEVICES) {
-            DevicesScreen(vm = vm, onBack = { nav.popBackStack() })
-        }
-        composable(Routes.HEART_RATE) {
-            HeartRateScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable(Routes.EDIT) { entry ->
             val id = entry.arguments?.getString("id") ?: Routes.NEW

@@ -30,13 +30,13 @@
 ## Screens
 
 - ~~**HIST-6** The home screen has a **History** button that opens the history list.~~ Replaced by the tab row (HIST-14).
-- **HIST-11** `[impl, unverified]` The home screen, the history list and the history calendar (HIST-12) are three
-  side-by-side pages, in that order from left to right. Swiping left moves one page right, following
+- **HIST-11** `[impl, unverified]` The home screen, the history list, the history calendar (HIST-12) and the Devices
+  page (BIKE-14) are four side-by-side pages, in that order from left to right. Swiping left moves one page right, following
   the finger; swiping right moves back.
-  On the history list or calendar, the system back gesture returns to home rather
+  On any page but home, the system back gesture returns to home rather
   than leaving the app. Returning from a ride's detail screen (HIST-8) lands on the page it was opened from.
-- **HIST-14** `[impl, unverified]` A tab row at the top of the screen, labelled **Programs**, **History** and
-  **Calendar**, names the three pages (HIST-11) and replaces their title bars. The current page's tab is
+- **HIST-14** `[impl, unverified]` A tab row at the top of the screen, labelled **Programs**, **History**,
+  **Calendar** and **Devices**, names the four pages (HIST-11) and replaces their title bars. The current page's tab is
   highlighted. Tapping a tab animates to its page. These pages have no Back button.
 - **HIST-7** `[impl, unverified]` The history list shows rides newest first. Each row shows the date and start time,
   program name, ridden time, and average power, average heart rate and calories, hiding any that are missing.

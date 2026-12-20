@@ -49,9 +49,22 @@ The Bowflex C6 is reached over Bluetooth Low Energy. Its exact services haven't 
 - **BIKE-12** `[impl, unverified]` Bike readings older than 5 seconds are stale and **must** be shown as
   "--" rather than as the last value.
 
+## Screens
+
+- **BIKE-14** `[impl, unverified]` The bike and the heart-rate sensor are managed on the **Devices** tab (HIST-14),
+  which replaces the separate Bike and Heart rate screens. A Bike / Heart rate toggle at its top picks which
+  device's panel is shown: connection state and buttons, diagnostics and scan list. Switching panels, or leaving
+  the Devices tab, stops any scan in progress.
+- **BIKE-15** `[impl, unverified]` The top of the Programs page shows a compact status for each device: a bike icon
+  and a heart icon, coloured by state: green when connected (for heart rate: with a fresh reading), amber while
+  connecting (or connected with no fresh reading), red when a remembered device isn't connected, and grey when no
+  device has been set up. The current bpm is shown next to the heart when available. Tapping an icon opens the
+  Devices tab on that device's panel. Connection errors are shown on the Devices tab, not here.
+  Auto-connect (BIKE-4, HR-2) is unchanged.
+
 ## Diagnostics
 
-- **BIKE-13** `[impl, unverified]` The Bike screen **must** show the connection state, which data source is in use,
+- **BIKE-13** `[impl, unverified]` The Bike panel (BIKE-14) **must** show the connection state, which data source is in use,
   the services found, the current parsed values, and the last raw packet (hex) for each subscribed characteristic.
 
 ## Open questions

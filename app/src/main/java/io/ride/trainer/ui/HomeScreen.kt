@@ -1,11 +1,11 @@
 package io.ride.trainer.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,10 +17,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -33,6 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,7 +63,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { ConnectionCard(vm, onDevices, onHeartRate) }
+            item { DeviceStatusRow(vm, onDevices, onHeartRate) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = { onRide(Routes.JUST_RIDE) }, modifier = Modifier.weight(1f)) { Text("Just ride") }
@@ -95,65 +99,61 @@ fun HomeScreen(
     }
 }
 
+/** BIKE-15: one icon per device, coloured by its state. Tapping opens that device's Devices panel. */
 @Composable
-private fun ConnectionCard(vm: AppViewModel, onDevices: () -> Unit, onHeartRate: () -> Unit) {
+private fun DeviceStatusRow(vm: AppViewModel, onDevices: () -> Unit, onHeartRate: () -> Unit) {
     val status by vm.bike.status.collectAsStateWithLifecycle()
     val hrStatus by vm.heartRate.status.collectAsStateWithLifecycle()
     val bpm by vm.sensorBpm.collectAsStateWithLifecycle()
+    val unset = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(
-                    when (status.link) {
-                        Link.Connected -> TargetColors.good
-                        Link.Connecting -> TargetColors.near
-                        Link.Disconnected -> TargetColors.off
-                    }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Bike: " + when (status.link) {
-                        Link.Connected -> "${status.name ?: "connected"} (${status.source ?: "no data"})"
-                        Link.Connecting -> "connecting to ${status.name ?: status.address}…"
-                        Link.Disconnected -> if (vm.bike.savedAddress != null) "not connected" else "not set up"
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                FilledTonalButton(onClick = onDevices) { Text("Bike") }
-            }
-            status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            // HR-6
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(
-                    when {
-                        hrStatus.link == Link.Connected && bpm != null -> TargetColors.good
-                        hrStatus.link != Link.Disconnected -> TargetColors.near
-                        else -> TargetColors.off
-                    }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Heart rate: " + when (hrStatus.link) {
-                        Link.Connected -> "${hrStatus.name ?: "sensor"} · ${bpm ?: "--"} bpm"
-                        Link.Connecting -> "connecting to ${hrStatus.name ?: hrStatus.address}…"
-                        Link.Disconnected ->
-                            if (vm.heartRate.savedAddress != null) "not connected"
-                            else "turn on Share heart rate on the watch (or wear a strap), then tap Heart rate"
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                FilledTonalButton(onClick = onHeartRate) { Text("Heart rate") }
-            }
-            hrStatus.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        }
+    val bikeColor = when {
+        status.link == Link.Connected -> TargetColors.good
+        status.link == Link.Connecting -> TargetColors.near
+        vm.bike.savedAddress != null -> TargetColors.off
+        else -> unset
+    }
+    val bikeState = when {
+        status.link == Link.Connected -> "connected"
+        status.link == Link.Connecting -> "connecting"
+        vm.bike.savedAddress != null -> "not connected"
+        else -> "not set up"
+    }
+    val hrColor = when {
+        hrStatus.link == Link.Connected && bpm != null -> TargetColors.good
+        hrStatus.link != Link.Disconnected -> TargetColors.near
+        vm.heartRate.savedAddress != null -> TargetColors.off
+        else -> unset
+    }
+    val hrState = when {
+        hrStatus.link == Link.Connected && bpm != null -> "$bpm bpm"
+        hrStatus.link == Link.Connected -> "connected, no reading"
+        hrStatus.link == Link.Connecting -> "connecting"
+        vm.heartRate.savedAddress != null -> "not connected"
+        else -> "not set up"
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusChip(RideIcons.Bike, bikeColor, "Bike: $bikeState", label = null, onClick = onDevices)
+        StatusChip(RideIcons.Heart, hrColor, "Heart rate: $hrState", label = bpm?.toString(), onClick = onHeartRate)
     }
 }
 
 @Composable
-fun StatusDot(color: Color) {
-    Canvas(Modifier.size(12.dp)) {
-        drawCircle(color, radius = size.minDimension / 2)
+private fun StatusChip(icon: ImageVector, color: Color, description: String, label: String?, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
+        if (label != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

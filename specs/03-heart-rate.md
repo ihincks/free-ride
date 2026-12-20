@@ -8,7 +8,7 @@ from its home screen with no workout running.
 
 ## Sensor
 
-- **HR-1** `[impl, unverified]` A Heart rate screen, reached from the home screen, scans for sensors. Like BIKE-1,
+- **HR-1** `[impl, unverified]` The Heart rate panel of the Devices tab (BIKE-14) scans for sensors. Like BIKE-1,
   scanning **must not** filter by service UUID, because a watch may not advertise its services. A scan runs
   for at most 20 seconds, and the rider can stop it sooner. Devices with a name, or that advertise the Heart Rate
   service (0x180D), are listed. Those advertising 0x180D come first; within each group, stronger signal comes first.
@@ -16,15 +16,16 @@ from its home screen with no workout running.
   separately from the bike. Connecting, reconnecting and forgetting work as for the bike (BIKE-4, BIKE-5, BIKE-6):
   auto-connect at launch, retry every 5 seconds after an unrequested drop, and Disconnect, Reconnect and Forget buttons.
 - **HR-3** `[impl, unverified]` After discovering services, the app subscribes to Heart Rate Measurement (0x2A37).
-  If the device has none, the Heart rate screen says "No heart-rate service found".
+  If the device has none, the Heart rate panel says "No heart-rate service found".
   Parsing follows the Bluetooth Heart Rate spec: flag bit 0 selects an 8-bit or 16-bit value; 0 means not available.
 - **HR-4** `[impl, unverified]` A sensor reading older than 5 seconds is stale and **must not** be shown.
 - **HR-5** `[impl, unverified]` When fresh sensor heart rate is available, it takes priority over the bike's
   heart rate. Otherwise the bike's is used. The ride screen labels the source ("Sensor" or "Bike").
-- **HR-6** `[impl, unverified]` The home screen has a heart-rate line showing the sensor's state and current bpm.
+- ~~**HR-6** The home screen has a heart-rate line showing the sensor's state and current bpm.
   With no sensor set up, it tells the rider to turn on Share heart rate on the watch (or wear a strap) and tap
-  Heart rate. Everything else works normally without a sensor.
-- **HR-7** `[impl, unverified]` The Heart rate screen shows the connection state, the services found, the current
+  Heart rate.~~ Replaced by the status icons (BIKE-15); the setup hint is on the Heart rate panel.
+  Everything else works normally without a sensor.
+- **HR-7** `[impl, unverified]` The Heart rate panel shows the connection state, the services found, the current
   heart rate, and the last raw packet (hex), as BIKE-13 does for the bike.
 
 ## Removed: Wear OS watch app
