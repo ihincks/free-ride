@@ -55,12 +55,15 @@ The Bowflex C6 is reached over Bluetooth Low Energy. Its exact services haven't 
   which replaces the separate Bike and Heart rate screens. A Bike / Heart rate toggle at its top picks which
   device's panel is shown: connection state and buttons, diagnostics and scan list. Switching panels, or leaving
   the Devices tab, stops any scan in progress.
-- **BIKE-15** `[impl, unverified]` The top of the Programs page shows a compact status for each device: a bike icon
-  and a heart icon, coloured by state: green when connected (for heart rate: with a fresh reading), amber while
-  connecting (or connected with no fresh reading), red when a remembered device isn't connected, and grey when no
-  device has been set up. The current bpm is shown next to the heart when available. Tapping an icon opens the
-  Devices tab on that device's panel. Connection errors are shown on the Devices tab, not here.
-  Auto-connect (BIKE-4, HR-2) is unchanged.
+- **BIKE-15** `[impl]` The bottom of the Home page (HOME-1) shows a compact status for each device: a bike icon
+  and a heart icon, coloured by state, each with a one-word status beside it:
+  - green **Connected** when connected (for heart rate: with a fresh reading, shown as the bpm instead, e.g. "72 bpm");
+  - amber **Connecting** while connecting, or **Waiting** for heart rate connected with no fresh reading;
+  - red **Offline** when a remembered device isn't connected;
+  - grey **Setup** when no device has been set up.
+
+  Tapping a status opens the Devices tab on that device's panel. Connection errors are shown on the Devices tab,
+  not here. Auto-connect (BIKE-4, HR-2) is unchanged. (Until 2026-12-20 the icons sat at the top with no words.)
 
 ## Diagnostics
 

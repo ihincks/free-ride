@@ -12,7 +12,7 @@
 ## Home
 
 - **HOME-1** `[impl, unverified]` The Home page has three large actions, one above the other, and nothing else besides the
-  device status icons (BIKE-15):
+  device statuses at the bottom of the page (BIKE-15):
   - **Free ride**: starts a free ride (RIDE-1) straight away.
   - **Workouts**: opens the Workouts screen (PROG-19), to choose one to ride or to manage them.
   - **Training plan**, whose text follows the active plan (PLAN-4):

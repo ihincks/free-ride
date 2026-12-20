@@ -53,7 +53,7 @@ import io.ride.trainer.ble.Link
 import io.ride.trainer.data.Workout
 import io.ride.trainer.data.formatDuration
 
-/** HOME-1: free ride, workouts, and the training plan, under the device status icons (BIKE-15). */
+/** HOME-1: free ride, workouts, and the training plan, with the device statuses at the bottom (BIKE-15). */
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
@@ -71,43 +71,46 @@ fun HomeScreen(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Scaffold { pad ->
-        Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            DeviceStatusRow(vm, onDevices, onHeartRate)
-            Button(onClick = onFreeRide, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                Text("Free ride", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Button(onClick = onFreeRide, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    Text("Free ride", style = MaterialTheme.typography.titleMedium)
+                }
+                ActionCard(
+                    title = "Workouts",
+                    line = "${workouts.size} saved · choose one to ride, or make your own",
+                    onClick = onWorkouts,
+                )
+                // HOME-1: the plan card follows the active plan. PLAN-25: today's first workout not done.
+                val todays = run?.daysOn(today).orEmpty()
+                val todayDay = todays.firstOrNull { !it.done }
+                val next = run?.next(today)
+                when {
+                    run != null && todayDay != null -> ActionCard(
+                        title = "Today: ${todayDay.workout.name} · ${workoutLength(todayDay.workout)}",
+                        line = run.weekText(todayDay.week),
+                        onClick = { onPlanDay(run.id, todayDay.key) },
+                        bar = { ZoneBar(todayDay.workout.segments) },
+                    )
+                    run != null -> ActionCard(
+                        title = if (todays.isNotEmpty()) "Done for today" else "Rest day",
+                        line = next?.let { "Next: ${weekdayName(it.localDate.dayOfWeek.value)} · ${it.workout.name} · ${workoutLength(it.workout)}" }
+                            ?: run.planName,
+                        onClick = onPlans,
+                    )
+                    else -> ActionCard(
+                        title = "Choose a training plan",
+                        line = "Weeks of workouts that build up gradually",
+                        onClick = onPlans,
+                    )
+                }
+                run?.let { Text(it.planName, color = muted, style = MaterialTheme.typography.bodySmall) }
             }
-            ActionCard(
-                title = "Workouts",
-                line = "${workouts.size} saved · choose one to ride, or make your own",
-                onClick = onWorkouts,
-            )
-            // HOME-1: the plan card follows the active plan. PLAN-25: today's first workout not done.
-            val todays = run?.daysOn(today).orEmpty()
-            val todayDay = todays.firstOrNull { !it.done }
-            val next = run?.next(today)
-            when {
-                run != null && todayDay != null -> ActionCard(
-                    title = "Today: ${todayDay.workout.name} · ${workoutLength(todayDay.workout)}",
-                    line = run.weekText(todayDay.week),
-                    onClick = { onPlanDay(run.id, todayDay.key) },
-                    bar = { ZoneBar(todayDay.workout.segments) },
-                )
-                run != null -> ActionCard(
-                    title = if (todays.isNotEmpty()) "Done for today" else "Rest day",
-                    line = next?.let { "Next: ${weekdayName(it.localDate.dayOfWeek.value)} · ${it.workout.name} · ${workoutLength(it.workout)}" }
-                        ?: run.planName,
-                    onClick = onPlans,
-                )
-                else -> ActionCard(
-                    title = "Choose a training plan",
-                    line = "Weeks of workouts that build up gradually",
-                    onClick = onPlans,
-                )
-            }
-            run?.let { Text(it.planName, color = muted, style = MaterialTheme.typography.bodySmall) }
+            // BIKE-15: device statuses pinned to the bottom of the page.
+            DeviceStatusRow(vm, onDevices, onHeartRate, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
         }
     }
 }
@@ -182,61 +185,69 @@ fun WorkoutsScreen(
     }
 }
 
-/** BIKE-15: one icon per device, coloured by its state. Tapping opens that device's Devices panel. */
+/** BIKE-15: a device's state on Home, with its colour and one-word status. */
+enum class DeviceState(val word: String) {
+    Connected("Connected"),
+    Connecting("Connecting"),
+    Waiting("Waiting"),
+    Offline("Offline"),
+    Setup("Setup"),
+}
+
+/**
+ * BIKE-15: the state shown for a device. [hasReading] is null for devices without readings (the bike);
+ * for heart rate it says whether there's a fresh reading.
+ */
+fun deviceState(link: Link, remembered: Boolean, hasReading: Boolean? = null): DeviceState = when {
+    link == Link.Connected && hasReading != false -> DeviceState.Connected
+    link == Link.Connected -> DeviceState.Waiting
+    link == Link.Connecting -> DeviceState.Connecting
+    remembered -> DeviceState.Offline
+    else -> DeviceState.Setup
+}
+
 @Composable
-private fun DeviceStatusRow(vm: AppViewModel, onDevices: () -> Unit, onHeartRate: () -> Unit) {
+private fun DeviceState.color(): Color = when (this) {
+    DeviceState.Connected -> TargetColors.good
+    DeviceState.Connecting, DeviceState.Waiting -> TargetColors.near
+    DeviceState.Offline -> TargetColors.off
+    DeviceState.Setup -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/** BIKE-15: one icon and word per device, coloured by its state. Tapping opens that device's Devices panel. */
+@Composable
+private fun DeviceStatusRow(vm: AppViewModel, onDevices: () -> Unit, onHeartRate: () -> Unit, modifier: Modifier = Modifier) {
     val status by vm.bike.status.collectAsStateWithLifecycle()
     val hrStatus by vm.heartRate.status.collectAsStateWithLifecycle()
     val bpm by vm.sensorBpm.collectAsStateWithLifecycle()
-    val unset = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val bikeColor = when {
-        status.link == Link.Connected -> TargetColors.good
-        status.link == Link.Connecting -> TargetColors.near
-        vm.bike.savedAddress != null -> TargetColors.off
-        else -> unset
-    }
-    val bikeState = when {
-        status.link == Link.Connected -> "connected"
-        status.link == Link.Connecting -> "connecting"
-        vm.bike.savedAddress != null -> "not connected"
-        else -> "not set up"
-    }
-    val hrColor = when {
-        hrStatus.link == Link.Connected && bpm != null -> TargetColors.good
-        hrStatus.link != Link.Disconnected -> TargetColors.near
-        vm.heartRate.savedAddress != null -> TargetColors.off
-        else -> unset
-    }
-    val hrState = when {
-        hrStatus.link == Link.Connected && bpm != null -> "$bpm bpm"
-        hrStatus.link == Link.Connected -> "connected, no reading"
-        hrStatus.link == Link.Connecting -> "connecting"
-        vm.heartRate.savedAddress != null -> "not connected"
-        else -> "not set up"
-    }
+    val bike = deviceState(status.link, vm.bike.savedAddress != null)
+    val hr = deviceState(hrStatus.link, vm.heartRate.savedAddress != null, hasReading = bpm != null)
+    val hrWord = if (hr == DeviceState.Connected) "$bpm bpm" else hr.word
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatusChip(RideIcons.Bike, bikeColor, "Bike: $bikeState", label = null, onClick = onDevices)
-        StatusChip(RideIcons.Heart, hrColor, "Heart rate: $hrState", label = bpm?.toString(), onClick = onHeartRate)
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+    ) {
+        StatusChip(RideIcons.Bike, bike.color(), "Bike", bike.word, onClick = onDevices)
+        StatusChip(RideIcons.Heart, hr.color(), "Heart rate", hrWord, onClick = onHeartRate)
     }
 }
 
 @Composable
-private fun StatusChip(icon: ImageVector, color: Color, description: String, label: String?, onClick: () -> Unit) {
+private fun StatusChip(icon: ImageVector, color: Color, device: String, word: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = description }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .semantics(mergeDescendants = true) { contentDescription = "$device: $word" }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
-        if (label != null) {
-            Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium)
-        }
+        Spacer(Modifier.width(8.dp))
+        Text(word, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
