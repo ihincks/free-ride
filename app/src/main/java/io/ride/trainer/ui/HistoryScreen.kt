@@ -54,16 +54,9 @@ fun formatRideDate(epochMs: Long): String {
 /** HIST-7. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(vm: AppViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun HistoryScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val rides by vm.history.rides.collectAsStateWithLifecycle()
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("History") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { pad ->
+    Scaffold { pad ->
         if (rides.isEmpty()) {
             Box(Modifier.padding(pad).fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(

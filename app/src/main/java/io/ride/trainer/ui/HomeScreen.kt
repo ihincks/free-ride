@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,19 +49,11 @@ fun HomeScreen(
     onEdit: (String) -> Unit,
     onDevices: () -> Unit,
     onHeartRate: () -> Unit,
-    onHistory: () -> Unit,
 ) {
     val programs by vm.programs.programs.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf<Program?>(null) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Free Ride") },
-                actions = { TextButton(onClick = onHistory) { Text("History") } }, // HIST-6
-            )
-        },
-    ) { pad ->
+    Scaffold { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad),
             contentPadding = PaddingValues(16.dp),

@@ -1,13 +1,22 @@
 package io.ride.trainer.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import io.ride.trainer.AppViewModel
 import kotlinx.coroutines.launch
@@ -26,6 +35,10 @@ object Routes {
     fun ride(id: String) = "ride/$id"
 }
 
+/** HIST-14: labels for the pager's pages, left to right. */
+private val TABS = listOf("Programs", "History", "Calendar")
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RideNavHost() {
     val nav = rememberNavController()
@@ -33,22 +46,39 @@ fun RideNavHost() {
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             // HIST-11: home, history list and history calendar are side-by-side pages.
-            val pager = rememberPagerState(pageCount = { 3 })
+            val pager = rememberPagerState(pageCount = { TABS.size })
             val scope = rememberCoroutineScope()
-            val toHome: () -> Unit = { scope.launch { pager.animateScrollToPage(0) } }
-            BackHandler(enabled = pager.currentPage != 0) { toHome() }
-            HorizontalPager(state = pager, beyondViewportPageCount = 1) { page ->
-                when (page) {
-                    0 -> HomeScreen(
-                        vm = vm,
-                        onRide = { nav.navigate(Routes.ride(it)) },
-                        onEdit = { nav.navigate(Routes.edit(it)) },
-                        onDevices = { nav.navigate(Routes.DEVICES) },
-                        onHeartRate = { nav.navigate(Routes.HEART_RATE) },
-                        onHistory = { scope.launch { pager.animateScrollToPage(1) } },
-                    )
-                    1 -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = toHome)
-                    else -> HistoryCalendarScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = toHome)
+            BackHandler(enabled = pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
+            Scaffold(
+                topBar = {
+                    // HIST-14: tabs name the pages and replace their title bars.
+                    PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.statusBarsPadding()) {
+                        TABS.forEachIndexed { i, label ->
+                            Tab(
+                                selected = pager.currentPage == i,
+                                onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                                text = { Text(label) },
+                            )
+                        }
+                    }
+                },
+            ) { pad ->
+                HorizontalPager(
+                    state = pager,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.padding(pad).consumeWindowInsets(pad),
+                ) { page ->
+                    when (page) {
+                        0 -> HomeScreen(
+                            vm = vm,
+                            onRide = { nav.navigate(Routes.ride(it)) },
+                            onEdit = { nav.navigate(Routes.edit(it)) },
+                            onDevices = { nav.navigate(Routes.DEVICES) },
+                            onHeartRate = { nav.navigate(Routes.HEART_RATE) },
+                        )
+                        1 -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
+                        else -> HistoryCalendarScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
+                    }
                 }
             }
         }

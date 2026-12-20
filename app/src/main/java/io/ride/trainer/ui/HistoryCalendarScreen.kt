@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,7 +50,7 @@ private val selectedDayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FU
 /** HIST-12, HIST-13. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val rides by vm.history.rides.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
@@ -65,14 +64,7 @@ fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit, onBack: ()
     val byDay = remember(rides, zone) { ridesByDay(rides, zone) }
     val grid = remember(month) { monthGrid(month, DayOfWeek.MONDAY) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Calendar") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
-        },
-    ) { pad ->
+    Scaffold { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
