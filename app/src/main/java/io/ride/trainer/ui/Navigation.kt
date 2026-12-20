@@ -1,11 +1,16 @@
 package io.ride.trainer.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.ride.trainer.AppViewModel
+import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
@@ -15,7 +20,6 @@ object Routes {
     const val RIDE = "ride/{id}"
     const val NEW = "new"
     const val JUST_RIDE = "just-ride"
-    const val HISTORY = "history"
     const val HISTORY_RIDE = "history/{id}"
     fun historyRide(id: String) = "history/$id"
     fun edit(id: String) = "edit/$id"
@@ -28,17 +32,24 @@ fun RideNavHost() {
     val vm: AppViewModel = viewModel()
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            HomeScreen(
-                vm = vm,
-                onRide = { nav.navigate(Routes.ride(it)) },
-                onEdit = { nav.navigate(Routes.edit(it)) },
-                onDevices = { nav.navigate(Routes.DEVICES) },
-                onHeartRate = { nav.navigate(Routes.HEART_RATE) },
-                onHistory = { nav.navigate(Routes.HISTORY) },
-            )
-        }
-        composable(Routes.HISTORY) {
-            HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = { nav.popBackStack() })
+            // HIST-11: home and history are side-by-side pages.
+            val pager = rememberPagerState(pageCount = { 2 })
+            val scope = rememberCoroutineScope()
+            val toHome: () -> Unit = { scope.launch { pager.animateScrollToPage(0) } }
+            BackHandler(enabled = pager.currentPage == 1) { toHome() }
+            HorizontalPager(state = pager, beyondViewportPageCount = 1) { page ->
+                when (page) {
+                    0 -> HomeScreen(
+                        vm = vm,
+                        onRide = { nav.navigate(Routes.ride(it)) },
+                        onEdit = { nav.navigate(Routes.edit(it)) },
+                        onDevices = { nav.navigate(Routes.DEVICES) },
+                        onHeartRate = { nav.navigate(Routes.HEART_RATE) },
+                        onHistory = { scope.launch { pager.animateScrollToPage(1) } },
+                    )
+                    else -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = toHome)
+                }
+            }
         }
         composable(Routes.HISTORY_RIDE) { entry ->
             HistoryDetailScreen(vm = vm, rideId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })

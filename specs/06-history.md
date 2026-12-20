@@ -30,6 +30,11 @@
 ## Screens
 
 - **HIST-6** `[impl, unverified]` The home screen has a **History** button that opens the history list.
+- **HIST-11** `[impl, unverified]` The home screen and the history list are two side-by-side pages: home on the left,
+  history on the right. Swiping left on home slides the history list in, following the finger;
+  swiping right returns to home. The History button (HIST-6) animates to the history page. On the
+  history page, the Back button and the system back gesture return to home rather than leaving the app.
+  Returning from a ride's detail screen (HIST-8) lands on the history page.
 - **HIST-7** `[impl, unverified]` The history list shows rides newest first. Each row shows the date and start time,
   program name, ridden time, and average power, average heart rate and calories, hiding any that are missing.
   Above the list is a total for the last 7 days: number of rides and ridden time.
