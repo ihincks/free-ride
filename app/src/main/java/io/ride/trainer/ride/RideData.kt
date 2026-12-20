@@ -133,6 +133,15 @@ fun chartRange(values: List<Int>, targets: List<Int>): IntRange? {
     return max(0, lo - pad)..(hi + pad)
 }
 
+/**
+ * RIDE-18: an effort line's vertical range: from 0 up to 10% above its highest reading or target,
+ * or [floor] if that's higher. Always at least 1 tall.
+ */
+fun effortRange(values: List<Int>, targets: List<Int>, floor: Int): IntRange {
+    val top = (values + targets).maxOrNull()?.let { (it * 11 + 9) / 10 } ?: 0 // 10% up, rounded up
+    return 0..maxOf(top, floor, 1)
+}
+
 /** RIDE-17: resistance in [FLAT_RESISTANCE] ± [FLAT_BAND] rides as flat ground. */
 const val FLAT_RESISTANCE = 30
 const val FLAT_BAND = 3

@@ -204,6 +204,15 @@ class RideDataTest {
         assertTrue(flat.first >= 0 && flat.last - flat.first >= 10)
     }
 
+    @Test // RIDE-18
+    fun effortRange_startsAtZero_topIsTenPercentOverDataTargetsOrFloor() {
+        assertEquals(0..200, effortRange(listOf(100, 150), emptyList(), 200))
+        assertEquals(0..242, effortRange(listOf(100, 220), emptyList(), 200))
+        // The program's highest target counts even before it's reached.
+        assertEquals(0..66, effortRange(listOf(30), listOf(60, 45), 0))
+        assertEquals(0..1, effortRange(emptyList(), emptyList(), 0))
+    }
+
     @Test // HIST-1
     fun track_roundTripsSamples() {
         val samples = listOf(RideSample(0, 100, 80, 20, 120), RideSample(1, null, null, null, null))

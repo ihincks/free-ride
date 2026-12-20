@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -57,6 +58,7 @@ import io.ride.trainer.ride.LineRun
 import io.ride.trainer.ride.RideSample
 import io.ride.trainer.ride.Span
 import io.ride.trainer.ride.chartRange
+import io.ride.trainer.ride.effortRange
 import io.ride.trainer.ride.lineRuns
 import io.ride.trainer.ride.programTerrain
 import io.ride.trainer.ride.rideTerrain
@@ -67,7 +69,9 @@ import io.ride.trainer.ride.spreadLabels
 import io.ride.trainer.ride.terrainHeightAt
 import io.ride.trainer.ride.terrainRange
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 /**
  * Series colors are steps from the dataviz reference palette, one hue per metric, chosen separately for
@@ -100,6 +104,9 @@ private val LightCharts = ChartPalette(
 
 @Composable
 fun chartPalette(): ChartPalette = if (isSystemInDarkTheme()) DarkCharts else LightCharts
+
+/** Half the distance between the bicycle's wheel centers (RIDE-17). */
+private val BikeHalfWheelbase = 6.5.dp
 
 /** Width of the right-hand margin that holds live values (RIDE-8). */
 private val Gutter = 76.dp
@@ -165,8 +172,11 @@ private class Series(
     val unit: String,
     val color: Color,
     val value: (RideSample) -> Int?,
-    /** Extra small text under the live value. */
-    val note: (LiveContext) -> String? = { null },
+    /** An effort line's program target and minimum top (RIDE-18). With no [floor], the scale fits the readings. */
+    val target: (Segment) -> Int? = { null },
+    val floor: Int? = null,
+    /** Whether the live value is written by the line's head (RIDE-8). Heart rate's is in the title instead. */
+    val labelled: Boolean = true,
 )
 
 /** RIDE-17, RIDE-18, RIDE-19: terrain, effort and heart rate, on one time axis. */
@@ -184,19 +194,24 @@ fun RideCharts(
     val spans = remember(segments) { spans(segments) }
     val effort = remember(palette) {
         listOf(
-            Series("Power", "W", palette.power, { it.powerW }),
-            Series("Cadence", "rpm", palette.cadence, { it.cadenceRpm }),
-            Series("Resistance", "lvl", palette.resistance, { it.resistance }),
+            Series("Power", "W", palette.power, { it.powerW }, target = { it.targetPower }, floor = 200),
+            Series("Cadence", "rpm", palette.cadence, { it.cadenceRpm }, target = { it.targetCadence }, floor = 120),
+            Series("Resistance", "lvl", palette.resistance, { it.resistance }, target = { it.targetResistance }, floor = 0),
         )
     }
     val heart = remember(palette) {
-        listOf(Series("Heart rate", "bpm", palette.heartRate, { it.heartRate }, note = { it.heartRateSource }))
+        listOf(Series("Heart rate", "bpm", palette.heartRate, { it.heartRate }, labelled = false))
+    }
+    // RIDE-8: the live heart rate and its source (HR-5) go in the title, e.g. "Heart rate (142 bpm · Sensor)".
+    val heartTitle = if (live == null) "Heart rate (bpm)" else {
+        val bpm = samples.lastOrNull()?.heartRate?.toString() ?: "--"
+        "Heart rate (" + listOfNotNull("$bpm bpm", live.heartRateSource).joinToString(" · ") + ")"
     }
     val gutter = Gutter
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TerrainChart(spans, samples, endSec, markerSec, palette, live, gutter, Modifier.weight(1.6f).fillMaxWidth())
-        SeriesChart("Effort", effort, samples, endSec, axis = false, live, gutter, Modifier.weight(1.4f).fillMaxWidth())
-        SeriesChart("Heart rate (bpm)", heart, samples, endSec, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth())
+        SeriesChart("Effort", effort, segments, samples, endSec, axis = false, live, gutter, Modifier.weight(1.4f).fillMaxWidth())
+        SeriesChart(heartTitle, heart, segments, samples, endSec, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth())
         // Lines up with the plots, which end where the live-value margin starts.
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp + gutter)) {
             AxisLabel("0:00")
@@ -274,7 +289,13 @@ private fun TerrainChart(
                 }
                 ground.lineTo(x(t), y(v))
             }
-            ridgePoints.lastOrNull()?.let { ground.lineTo(x(it.first), h) }
+            // A program's ground carries on flat past the finish, across the margin the other charts keep for labels.
+            val finish = if (program) ridgePoints.lastOrNull()?.let { Offset(x(it.first), y(it.second)) } else null
+            finish?.let {
+                ridge.lineTo(size.width, it.y)
+                ground.lineTo(size.width, it.y)
+            }
+            ground.lineTo(if (finish != null) size.width else x(ridgePoints.lastOrNull()?.first ?: 0f), h)
             ground.close()
 
             // The soil gradient runs from the highest point of the ridge down to the bottom.
@@ -332,21 +353,22 @@ private fun TerrainChart(
                 }
                 seams.forEach { (a, b) -> drawLine(Color.Black.copy(alpha = 0.28f), a, b, strokeWidth = 1.5.dp.toPx()) }
                 slabLabels.forEach { (lay, at) -> drawText(lay, topLeft = at) }
+                finish?.let { drawFinishFlag(Offset(it.x, it.y - ridgeStroke.width / 2), ink, surface) }
 
                 if (pos != null) {
                     val mx = x(pos)
-                    val my = y(terrainHeightAt(ridgePoints, pos))
                     drawLine(ink.copy(alpha = 0.35f), Offset(mx, 0f), Offset(mx, h), strokeWidth = 1.dp.toPx())
-                    // Tilt the bike with the ridge, measured on screen so it matches what's drawn.
-                    val d = end * 0.01f
-                    val angle = Math.toDegrees(
-                        atan2(
-                            (y(terrainHeightAt(ridgePoints, pos + d)) - y(terrainHeightAt(ridgePoints, pos - d))).toDouble(),
-                            (x(pos + d) - x(pos - d)).toDouble(),
-                        )
-                    ).toFloat().coerceIn(-35f, 35f)
-                    // Wheels rest on top of the ridge line.
-                    drawBicycle(Offset(mx, my - ridgeStroke.width / 2), angle, ink, surface)
+                    // Tilt the bike along the ridge between where its two wheels touch, measured on screen so it
+                    // matches what's drawn. The ridge is drawn flat past the finish, as terrainHeightAt reads it.
+                    val halfBase = BikeHalfWheelbase.toPx()
+                    val dSec = halfBase / plotW * end
+                    val rearY = y(terrainHeightAt(ridgePoints, pos - dSec))
+                    val frontY = y(terrainHeightAt(ridgePoints, pos + dSec))
+                    val theta = atan2(frontY - rearY, 2 * halfBase)
+                    // Wheels rest on top of the ridge line: lift by half its width, square to the slope.
+                    val lift = ridgeStroke.width / 2
+                    val contact = Offset(mx + sin(theta) * lift, (rearY + frontY) / 2 - cos(theta) * lift)
+                    drawBicycle(contact, Math.toDegrees(theta.toDouble()).toFloat(), ink, surface)
                 }
             }
         })
@@ -358,6 +380,7 @@ private fun TerrainChart(
 private fun SeriesChart(
     title: String,
     series: List<Series>,
+    segments: List<Segment>,
     samples: List<RideSample>,
     endSec: Int,
     axis: Boolean,
@@ -365,7 +388,12 @@ private fun SeriesChart(
     gutter: Dp,
     modifier: Modifier,
 ) {
-    val ranges = remember(samples, series) { series.map { s -> chartRange(samples.mapNotNull(s.value), emptyList()) } }
+    val ranges = remember(samples, series, segments) {
+        series.map { s ->
+            val values = samples.mapNotNull(s.value)
+            s.floor?.let { effortRange(values, segments.mapNotNull(s.target), it) } ?: chartRange(values, emptyList())
+        }
+    }
     val measurer = rememberTextMeasurer()
     val valueStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
     val smallStyle = MaterialTheme.typography.labelSmall
@@ -437,10 +465,7 @@ private fun SeriesChart(
                             append(s.name)
                         } else {
                             append(last?.let(s.value)?.toString() ?: "--")
-                            withStyle(smallStyle.toSpanStyle()) {
-                                append(" ${s.unit}")
-                                s.note(live)?.let { append("\n$it") }
-                            }
+                            withStyle(smallStyle.toSpanStyle()) { append(" ${s.unit}") }
                         }
                     }
                 }
@@ -468,6 +493,7 @@ private fun SeriesChart(
                     line.head?.let { drawHead(it, line.color, surface) }
                 }
                 layouts.forEachIndexed { i, lay ->
+                    if (!series[i].labelled) return@forEachIndexed
                     val lx = (anchors[i].x + gap).coerceAtMost(size.width - lay.size.width)
                     drawText(lay, topLeft = Offset(lx, centers[i] - lay.size.height / 2f))
                 }
@@ -483,8 +509,9 @@ private fun SeriesChart(
 private fun DrawScope.drawBicycle(ground: Offset, degrees: Float, color: Color, halo: Color) {
     val r = 4.5.dp.toPx() // wheel radius
     fun p(xDp: Float, yDp: Float) = Offset(ground.x + xDp.dp.toPx(), ground.y - r - yDp.dp.toPx())
-    val rear = p(-6.5f, 0f)
-    val front = p(6.5f, 0f)
+    val half = BikeHalfWheelbase.value
+    val rear = p(-half, 0f)
+    val front = p(half, 0f)
     val crank = p(-0.5f, 0f)
     val seat = p(-3f, 6.5f)
     val head = p(4.5f, 6.5f)
@@ -496,6 +523,26 @@ private fun DrawScope.drawBicycle(ground: Offset, degrees: Float, color: Color, 
             listOf(rear, front).forEach { drawCircle(c, radius = r, center = it, style = Stroke(width)) }
             tubes.forEach { (a, b) -> drawLine(c, a, b, strokeWidth = width, cap = StrokeCap.Round) }
         }
+    }
+}
+
+/** RIDE-17: a checkered flag on a pole standing at [ground], flying toward the margin. */
+private fun DrawScope.drawFinishFlag(ground: Offset, color: Color, halo: Color) {
+    val cell = 3.dp.toPx()
+    val cols = 4
+    val rows = 2
+    // Keep the flag inside the chart if the finish is near the top.
+    val top = (ground.y - 18.dp.toPx()).coerceAtLeast(-14.dp.toPx())
+    val poleTop = Offset(ground.x, top)
+    for ((width, c) in listOf(3.5.dp.toPx() to halo, 1.6.dp.toPx() to color)) {
+        drawLine(c, ground, poleTop, strokeWidth = width, cap = StrokeCap.Round)
+    }
+    val flag = Size(cols * cell, rows * cell)
+    val rim = 1.dp.toPx()
+    drawRect(halo, topLeft = poleTop - Offset(rim, rim), size = Size(flag.width + 2 * rim, flag.height + 2 * rim))
+    for (i in 0 until cols) for (j in 0 until rows) {
+        val c = if ((i + j) % 2 == 0) color else halo
+        drawRect(c, topLeft = poleTop + Offset(i * cell, j * cell), size = Size(cell, cell))
     }
 }
 

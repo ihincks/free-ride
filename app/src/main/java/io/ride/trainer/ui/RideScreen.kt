@@ -207,9 +207,9 @@ private fun LiveInfo(state: RideState, live: LiveMetrics, modifier: Modifier, on
             color = if (state.segmentRemainingSec <= 3) TargetColors.near else Color.Unspecified,
         )
         val targets = listOfNotNull(
-            seg.targetResistance?.let { Target("Resistance", "$it", palette.resistance, direction(live.resistance, it, 2.0, 5.0)) },
-            seg.targetCadence?.let { Target("Cadence", "$it rpm", palette.cadence, direction(live.cadenceRpm, it, 5.0, 10.0)) },
-            seg.targetPower?.let { Target("Power", "$it W", palette.power, null) },
+            seg.targetResistance?.let { Target("Resistance", "$it", palette.resistance, direction(live.resistance, it, 2.0, 5.0), live.resistance) },
+            seg.targetCadence?.let { Target("Cadence", "$it rpm", palette.cadence, direction(live.cadenceRpm, it, 5.0, 10.0), live.cadenceRpm) },
+            seg.targetPower?.let { Target("Power", "$it W", palette.power, null, null) },
         )
         Row(Modifier.weight(0.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (targets.isEmpty()) {
@@ -225,7 +225,14 @@ private fun LiveInfo(state: RideState, live: LiveMetrics, modifier: Modifier, on
     }
 }
 
-private class Target(val label: String, val value: String, val color: Color, val direction: Pair<String, Color>?)
+private class Target(
+    val label: String,
+    val value: String,
+    val color: Color,
+    val direction: Pair<String, Color>?,
+    /** The live reading, shown after the arrow. */
+    val live: Int?,
+)
 
 /**
  * RIDE-7, RIDE-9: which way the live value needs to go to reach [target], colored by how close it is.
@@ -247,7 +254,7 @@ private fun direction(actual: Int?, target: Int, good: Double, near: Double): Pa
     return arrow to color
 }
 
-/** A target, large, with a dot in its chart color and an arrow saying which way to go (RIDE-7). */
+/** A target, large, with a dot in its chart color, then an arrow saying which way to go and the live value (RIDE-7). */
 @Composable
 private fun TargetReadout(t: Target, modifier: Modifier) {
     Column(modifier.fillMaxHeight()) {
@@ -258,10 +265,14 @@ private fun TargetReadout(t: Target, modifier: Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FitText(t.value, Modifier.weight(1f, fill = false).fillMaxHeight(), maxSize = 44.sp)
+            // The target gets the larger share of the row, the arrow and live value the rest.
+            FitText(t.value, Modifier.weight(1.5f, fill = false).fillMaxHeight(), maxSize = 44.sp)
             t.direction?.let { (arrow, color) ->
                 Spacer(Modifier.width(6.dp))
-                FitText(arrow, Modifier.fillMaxHeight(0.7f), color = color, maxSize = 32.sp)
+                FitText(
+                    listOfNotNull(arrow, t.live?.toString()).joinToString(" "),
+                    Modifier.weight(1f, fill = false).fillMaxHeight(0.7f), color = color, maxSize = 32.sp,
+                )
             }
         }
     }

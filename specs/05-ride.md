@@ -27,17 +27,19 @@
   - the segment's targets (resistance, cadence, power), in large type, each marked with its chart color.
     Next to the resistance and cadence targets, an arrow says which way to go: ▲ if the live value is
     below the target's green zone, ▼ if above, ✓ if within it, and nothing with no fresh reading.
-    The arrow is colored as in RIDE-9.
+    The live value follows the arrow, e.g. "▲ 82". Both are colored as in RIDE-9.
   - elapsed time and time left
   - overall progress, as the marker on the terrain chart (RIDE-17)
   - a "Next" line with the next segment's name, duration and targets
 
   A free ride shows a large elapsed-time counter instead of the countdown, and no targets.
 - **RIDE-8** `[impl, unverified]` There are no metric tiles. On the effort and heart rate charts, each line's latest
-  value is written just to the right of the line's head, in the line's color, e.g. "142 bpm". Labels that
+  value is written just to the right of the line's head, in the line's color, e.g. "150 W". Labels that
   would overlap are moved apart vertically; the colors tell them apart. The charts keep a margin on the
   right so a label at the end of the axis still fits. A value with no fresh reading shows "--".
-  Heart rate also shows its source (Sensor or Bike, HR-5).
+  Heart rate is the exception: its live value and source (Sensor or Bike, HR-5) go in the chart's title,
+  e.g. "Heart rate (142 bpm · Sensor)", or "Heart rate (-- bpm)" with no fresh reading, and the line has
+  no label. A saved ride's chart is titled "Heart rate (bpm)".
 - **RIDE-9** `[impl, unverified]` The resistance and cadence arrows (RIDE-7) are colored by how close the live value
   is to its target:
 
@@ -97,14 +99,18 @@
   In a program ride, the terrain comes from each segment's target resistance, across the program's
   duration. Each segment is a slab of ground, labelled with its target resistance ("R45") and length
   ("3 min"), or just its length, or nothing, depending on how much room it has. The part already ridden
-  is drawn in full color, the part to come muted, and a small bicycle on the ridge, tilted with the
-  slope, shows the current position.
+  is drawn in full color, the part to come muted, and a small bicycle on the ridge, tilted to match the
+  slope as drawn, shows the current position. Its wheels both touch the ridge, however steep it is.
+  A finish flag stands on the ridge at the end of the program, and the ground carries on flat past it
+  across the right-hand margin that the other charts keep for labels (RIDE-8).
   In a free ride, the terrain comes from the resistance actually ridden, drawn as the ride goes, with the
   marker at the latest sample and no segment labels.
 - **RIDE-18** `[impl, unverified]` Below the terrain are two charts:
   - **Effort**: power, cadence and resistance, one line each in its own color. Each line has its own
-    vertical scale, fitted to its data, so the chart has no vertical axis numbers. The lines are named
-    by their labels (RIDE-8), not a legend.
+    vertical scale, so the chart has no vertical axis numbers. Each scale runs from 0 up to the largest of:
+    10% above the highest reading so far, 10% above the program's highest target for that metric, and a
+    minimum (power 200 W, cadence 120 rpm, resistance none). The lines are named by their labels (RIDE-8),
+    not a legend.
   - **Heart rate**: one line, with its vertical range labelled.
 
   Missing readings are drawn as a dashed line along the bottom of the chart, joined to the readings on
