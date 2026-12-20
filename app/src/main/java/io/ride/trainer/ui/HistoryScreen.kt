@@ -99,7 +99,7 @@ fun HistoryScreen(vm: AppViewModel, onOpen: (String) -> Unit, onBack: () -> Unit
 }
 
 @Composable
-private fun RideRow(r: RideRecord, onClick: () -> Unit) {
+internal fun RideRow(r: RideRecord, onClick: () -> Unit) {
     val s = r.summary
     val stats = listOfNotNull(
         formatDuration(s.durationSec),

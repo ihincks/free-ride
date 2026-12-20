@@ -30,11 +30,11 @@
 ## Screens
 
 - **HIST-6** `[impl, unverified]` The home screen has a **History** button that opens the history list.
-- **HIST-11** `[impl, unverified]` The home screen and the history list are two side-by-side pages: home on the left,
-  history on the right. Swiping left on home slides the history list in, following the finger;
-  swiping right returns to home. The History button (HIST-6) animates to the history page. On the
-  history page, the Back button and the system back gesture return to home rather than leaving the app.
-  Returning from a ride's detail screen (HIST-8) lands on the history page.
+- **HIST-11** `[impl, unverified]` The home screen, the history list and the history calendar (HIST-12) are three
+  side-by-side pages, in that order from left to right. Swiping left moves one page right, following
+  the finger; swiping right moves back. The History button (HIST-6) animates to the history list.
+  On the history list or calendar, the Back button and the system back gesture return to home rather
+  than leaving the app. Returning from a ride's detail screen (HIST-8) lands on the page it was opened from.
 - **HIST-7** `[impl, unverified]` The history list shows rides newest first. Each row shows the date and start time,
   program name, ridden time, and average power, average heart rate and calories, hiding any that are missing.
   Above the list is a total for the last 7 days: number of rides and ridden time.
@@ -45,6 +45,14 @@
   name at its end. Like the ride screen, it fits portrait and
   landscape without scrolling (RIDE-16).
 - **HIST-9** `[impl, unverified]` The detail screen can delete the ride, after confirmation, then returns to the list.
+- **HIST-12** `[impl, unverified]` The history calendar shows one month at a time as a grid of weeks starting on
+  Monday, with a header naming the month and year and buttons to move to the previous and next month.
+  It opens on the current month; the next-month button is disabled on the current month.
+  A day with at least one ride (by start time, in the phone's time zone) has its number in a filled
+  circle. Today is outlined.
+- **HIST-13** `[impl, unverified]` Tapping any day selects it and lists that day's rides below the calendar,
+  oldest first, as rows like HIST-7. Tapping a row opens the ride's detail screen (HIST-8).
+  A selected day with no rides says so. Before a day is selected, the space says to tap a day.
 
 ## Limits
 

@@ -32,11 +32,11 @@ fun RideNavHost() {
     val vm: AppViewModel = viewModel()
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            // HIST-11: home and history are side-by-side pages.
-            val pager = rememberPagerState(pageCount = { 2 })
+            // HIST-11: home, history list and history calendar are side-by-side pages.
+            val pager = rememberPagerState(pageCount = { 3 })
             val scope = rememberCoroutineScope()
             val toHome: () -> Unit = { scope.launch { pager.animateScrollToPage(0) } }
-            BackHandler(enabled = pager.currentPage == 1) { toHome() }
+            BackHandler(enabled = pager.currentPage != 0) { toHome() }
             HorizontalPager(state = pager, beyondViewportPageCount = 1) { page ->
                 when (page) {
                     0 -> HomeScreen(
@@ -47,7 +47,8 @@ fun RideNavHost() {
                         onHeartRate = { nav.navigate(Routes.HEART_RATE) },
                         onHistory = { scope.launch { pager.animateScrollToPage(1) } },
                     )
-                    else -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = toHome)
+                    1 -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = toHome)
+                    else -> HistoryCalendarScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onBack = toHome)
                 }
             }
         }
