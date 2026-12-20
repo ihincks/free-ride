@@ -35,6 +35,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   it was the only ride counting for it. Free rides and rides from the Workouts screen never count toward a plan.
 - **PLAN-6** `[impl, unverified]` Missed days stay missed. The plan doesn't move later. A missed day can still be ridden
   from the calendar (HIST-19) or the plan screen, and becomes done.
+  The rider can move a missed day to later in its week (PLAN-24); the rest of the plan still doesn't move.
 - **PLAN-7** `[impl, unverified]` An active plan can be edited (PLAN-12). Changes apply to every day not yet done;
   done days keep their link to their ride.
 - **PLAN-8** `[impl, unverified]` **End plan**, after confirmation, makes the plan inactive. Its upcoming days disappear
@@ -50,6 +51,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   `plan-progress.json`. Both follow PROG-3, PROG-4 and PROG-5: unknown fields ignored, atomic writes, and a
   `.broken.json` copy if unreadable. Ended and finished plans' records keep a copy of the days they scheduled,
   so the calendar can still show them after the plan is edited or deleted.
+  Each day's record keeps the date it was planned for as well as its current date (PLAN-28).
 
 ## Screens
 
@@ -85,6 +87,29 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   - a **Ride** button for a day of the active plan that isn't done (RIDE-20)
 
   It has a Back button to where it was opened from.
+
+## Moving a day
+
+- **PLAN-24** `[impl]` A day of the active plan that isn't done can be **moved** to another day of the same week
+  (Monday to Sunday), today or later. This includes a missed day while its week isn't over; once moved, it's no
+  longer missed. Only its date changes: its workout, week and plan stay the same. Moving it back to the day it was
+  planned on is allowed. The workout preview (PLAN-23) has a **Move** button for such a day. It lists the week's
+  days from today on, other than the day's current one, each with what's on it ("Rest", or the names of its
+  workouts). Choosing one moves the day there.
+- **PLAN-25** `[impl]` A date can hold more than one workout when a day is moved onto a date that already has one.
+  Each stays its own plan day, with its own state (PLAN-5), Ride button and preview, and its own rides. Where a
+  date's workouts are shown together:
+  - the plan detail screen (PLAN-12) and a selected calendar day (HIST-19) list each, in the order they were planned
+  - the active plan card's week marks (PLAN-11) and the calendar marks (HIST-18) show the date's state as its first
+    workout not done, or done if all are done. The calendar ring is the hardest zone among the workouts not done.
+  - Home (HOME-1) shows the first of today's workouts not done as "Today: …", and "Done for today" once all are done.
+- **PLAN-26** `[impl]` A moved day says where it came from, e.g. "Moved from Thu", on the plan detail screen,
+  a selected calendar day and the workout preview. On the plan detail screen it's listed in its week at its new date.
+- **PLAN-27** `[impl]` Editing the active plan (PLAN-7) puts moved days that aren't done back on the days the edited
+  plan schedules. When the active plan has such days, the plan editor says so above the name:
+  "Saving puts moved days back on their planned days." Done days stay on the date they were moved to.
+- **PLAN-28** `[impl]` A ride started from a plan day (RIDE-20) remembers the day by the date it was planned on, so it
+  counts for the right day even after the day is moved. Rides saved before PLAN-24 still count for their days.
 
 ## Generator
 
@@ -176,5 +201,5 @@ simple five-zone scheme. No other app's plans or workouts are copied.
 
 ## Open questions
 
-- Should the rider be able to move a single scheduled day (e.g. swap Thursday and Friday this week) without
-  editing the plan? Not in this version; editing the active plan (PLAN-7) covers it for now.
+- ~~Should the rider be able to move a single scheduled day without editing the plan?~~ Yes, within its week
+  (PLAN-24 to PLAN-28, 2026-12-20).

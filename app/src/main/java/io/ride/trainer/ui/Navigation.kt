@@ -34,7 +34,7 @@ object Routes {
     const val WORKOUTS = "workouts"
     const val EDIT = "edit/{id}"
     const val RIDE = "ride/{id}"
-    const val RIDE_PLAN = "ride-plan/{run}/{date}"
+    const val RIDE_PLAN = "ride-plan/{run}/{key}"
     const val NEW = "new"
     const val FREE_RIDE = "free-ride"
     const val HISTORY_RIDE = "history/{id}"
@@ -47,7 +47,8 @@ object Routes {
     fun historyRide(id: String) = "history/$id"
     fun edit(id: String) = "edit/$id"
     fun ride(id: String) = "ride/$id"
-    fun ridePlan(run: String, date: String) = "ride-plan/$run/$date"
+    /** RIDE-20: [key] is the plan day's key (PLAN-28). */
+    fun ridePlan(run: String, key: String) = "ride-plan/$run/$key"
     fun plan(id: String) = "plan/$id"
     fun planWorkout(week: Int, day: Int, new: Boolean) = "plan-workout/$week/$day/$new"
     fun generate(from: String?) = "generate/${from ?: "none"}"
@@ -63,7 +64,7 @@ private const val DEVICES_PAGE = 3
 fun RideNavHost() {
     val nav = rememberNavController()
     val vm: AppViewModel = viewModel()
-    val rideDay: (String, String) -> Unit = { run, date -> nav.navigate(Routes.ridePlan(run, date)) }
+    val rideDay: (String, String) -> Unit = { run, key -> nav.navigate(Routes.ridePlan(run, key)) }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             // HOME-2: home, plans, history and devices are side-by-side pages.
@@ -165,9 +166,9 @@ fun RideNavHost() {
         }
         composable(Routes.RIDE_PLAN) { entry ->
             val run = entry.arguments?.getString("run").orEmpty()
-            val date = entry.arguments?.getString("date").orEmpty()
+            val key = entry.arguments?.getString("key").orEmpty()
             // RIDE-20
-            RideScreen(vm = vm, start = { vm.startPlanDay(run, date) }, onExit = { nav.popBackStack(Routes.HOME, inclusive = false) })
+            RideScreen(vm = vm, start = { vm.startPlanDay(run, key) }, onExit = { nav.popBackStack(Routes.HOME, inclusive = false) })
         }
         composable(Routes.PLAN) { entry ->
             PlanDetailScreen(

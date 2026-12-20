@@ -63,14 +63,22 @@ data class Plan(
 /** One scheduled day of a started plan (PLAN-5). [rideIds] are the saved rides that count for it. */
 @Serializable
 data class PlanDay(
+    /** The date it's on now; differs from [planned] once moved (PLAN-24). */
     val date: String,
     /** 0-based week of the plan. */
     val week: Int,
     val workout: Workout,
     val rideIds: List<String> = emptyList(),
+    /** PLAN-10, PLAN-28: the date it was planned on. Null in records from before PLAN-24, where it's [date]. */
+    val planned: String? = null,
 ) {
     val localDate: LocalDate get() = LocalDate.parse(date)
     val done: Boolean get() = rideIds.isNotEmpty()
+    /** PLAN-28: identifies the day within its run, whether or not it has moved. */
+    val key: String get() = planned ?: date
+    val plannedDate: LocalDate get() = LocalDate.parse(key)
+    /** PLAN-26. */
+    val moved: Boolean get() = key != date
 }
 
 /** PLAN-5. */
@@ -116,11 +124,36 @@ data class PlanRun(
         return w.takeIf { !date.isBefore(monday) && it < weekCount }
     }
 
-    fun day(date: LocalDate): PlanDay? = days.firstOrNull { it.date == date.toString() }
+    /** PLAN-28: the day with this [PlanDay.key]. */
+    fun day(key: String): PlanDay? = days.firstOrNull { it.key == key }
 
-    /** HOME-1, PLAN-11: the first day from [today] on that isn't done. */
+    /** PLAN-25: the days on [date], in the order they were planned. */
+    fun daysOn(date: LocalDate): List<PlanDay> = days.filter { it.date == date.toString() }.sortedBy { it.key }
+
+    /** PLAN-25: [date]'s state is its first day not done, or done if all are. Null with nothing scheduled. */
+    fun stateOn(date: LocalDate, today: LocalDate): DayState? {
+        val on = daysOn(date)
+        if (on.isEmpty()) return null
+        return on.firstOrNull { !it.done }?.state(today) ?: DayState.Done
+    }
+
+    /** HOME-1, PLAN-11, PLAN-25: the first day from [today] on that isn't done. */
     fun next(today: LocalDate): PlanDay? =
-        days.filter { !it.done && !it.localDate.isBefore(today) }.minByOrNull { it.date }
+        days.filter { !it.done && !it.localDate.isBefore(today) }.minWithOrNull(compareBy({ it.date }, { it.key }))
+
+    /** PLAN-24: the dates the day [key] can move to: the rest of its week from [today] on. Empty if it can't move. */
+    fun moveTargets(key: String, today: LocalDate): List<LocalDate> {
+        val day = day(key)?.takeIf { !it.done && active(today) } ?: return emptyList()
+        val monday = mondayOf(startDate).plusWeeks(day.week.toLong())
+        return (0L until 7L).map { monday.plusDays(it) }.filter { !it.isBefore(today) && it != day.localDate }
+    }
+
+    /** PLAN-24: the day [key] moved to [to]. Null if it can't go there. */
+    fun move(key: String, to: LocalDate, today: LocalDate): PlanRun? {
+        if (to !in moveTargets(key, today)) return null
+        return copy(days = days.map { if (it.key == key) it.copy(date = to.toString(), planned = it.key) else it }
+            .sortedWith(compareBy({ it.date }, { it.key })))
+    }
 }
 
 fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -135,7 +168,7 @@ fun schedule(plan: Plan, start: LocalDate): List<PlanDay> {
         (0 until 7).mapNotNull { d ->
             val workout = week.day(d) ?: return@mapNotNull null
             val date = monday.plusDays(7L * w + d)
-            if (date.isBefore(start)) null else PlanDay(date.toString(), w, workout)
+            if (date.isBefore(start)) null else PlanDay(date.toString(), w, workout, planned = date.toString())
         }
     }
 }
@@ -151,37 +184,66 @@ fun startRun(plan: Plan, start: LocalDate, event: LocalDate? = plan.answers?.eve
     event = event?.toString(),
 )
 
-/** PLAN-7: [run] with [plan]'s changes applied to every day not yet done. Done days keep their rides. */
+/**
+ * PLAN-7: [run] with [plan]'s changes applied to every day not yet done. Done days keep their rides and date.
+ * PLAN-27: days not done go back to the dates [plan] schedules, undoing any moves.
+ */
 fun PlanRun.replan(plan: Plan): PlanRun {
     val done = days.filter { it.done }
-    val doneDates = done.map { it.date }.toSet()
-    val fresh = schedule(plan, startDate).filterNot { it.date in doneDates }
+    val doneKeys = done.map { it.key }.toSet()
+    val fresh = schedule(plan, startDate).filterNot { it.key in doneKeys }
     return copy(
         planName = plan.name,
         until = mondayOf(startDate).plusWeeks(plan.weeks.size.toLong()).toString(),
         weekLabels = plan.weeks.map { it.label },
-        days = (done + fresh).sortedBy { it.date },
+        days = (done + fresh).sortedWith(compareBy({ it.date }, { it.key })),
     )
 }
+
+/** PLAN-27: some day not done has moved, so editing the plan would put it back. */
+val PlanRun.hasMovedDays: Boolean get() = days.any { it.moved && !it.done }
 
 /** PLAN-8: ended on [today]. Upcoming days go; past days, done or missed, stay as a record. */
 fun PlanRun.end(today: LocalDate): PlanRun =
     copy(endedOn = today.toString(), days = days.filter { it.done || it.localDate.isBefore(today) })
 
 /**
- * PLAN-5: counts a saved ride for its scheduled day if at least half the workout was ridden.
+ * PLAN-5: counts a saved ride for its scheduled day [key] (PLAN-28) if at least half the workout was ridden.
  * Returns null if nothing changed.
  */
-fun PlanRun.withRide(date: LocalDate, rideId: String, riddenSec: Int): PlanRun? {
-    val day = day(date) ?: return null
+fun PlanRun.withRide(key: String, rideId: String, riddenSec: Int): PlanRun? {
+    val day = day(key) ?: return null
     if (riddenSec * 2 < day.workout.totalSec || rideId in day.rideIds) return null
-    return copy(days = days.map { if (it.date == day.date) it.copy(rideIds = it.rideIds + rideId) else it })
+    return copy(days = days.map { if (it.key == day.key) it.copy(rideIds = it.rideIds + rideId) else it })
 }
 
 /** PLAN-5: a deleted ride no longer counts. Returns null if nothing changed. */
 fun PlanRun.withoutRide(rideId: String): PlanRun? {
     if (days.none { rideId in it.rideIds }) return null
     return copy(days = days.map { it.copy(rideIds = it.rideIds - rideId) })
+}
+
+/**
+ * PLAN-12: one row of a plan's week on its detail screen. [weekday] is 1 (Monday) to 7. For the active plan,
+ * [date] is the day's date and [day] its record; [day] is null for a day skipped before the start (PLAN-4).
+ */
+data class WeekRow(val weekday: Int, val workout: Workout, val date: LocalDate? = null, val day: PlanDay? = null)
+
+/**
+ * PLAN-12: the rows of [week] (0-based [w]). For the active [run], they're its days, at their dates now
+ * (PLAN-25, PLAN-26), with days skipped before the start shown at their dates.
+ */
+fun weekRows(week: PlanWeek, w: Int, run: PlanRun?): List<WeekRow> {
+    if (run == null) return (0 until 7).mapNotNull { d -> week.day(d)?.let { WeekRow(d + 1, it) } }
+    val monday = mondayOf(run.startDate).plusWeeks(w.toLong())
+    val inRun = run.days.filter { it.week == w }
+    val keys = inRun.map { it.key }.toSet()
+    val skipped = (0 until 7).mapNotNull { d ->
+        val date = monday.plusDays(d.toLong())
+        week.day(d)?.takeIf { date.toString() !in keys }?.let { WeekRow(d + 1, it, date) }
+    }
+    return (inRun.map { WeekRow(it.localDate.dayOfWeek.value, it.workout, it.localDate, it) } + skipped)
+        .sortedWith(compareBy({ it.date }, { it.day?.key }))
 }
 
 /** PLAN-11: "Week 3 of 8 · Building". */

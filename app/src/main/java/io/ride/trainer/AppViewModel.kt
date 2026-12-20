@@ -52,8 +52,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         planDraft.value = plan ?: Plan()
     }
 
-    /** PLAN-23: the workout being previewed, and the active plan day it's scheduled for, if any. */
-    data class Preview(val workout: Workout, val runId: String? = null, val date: String? = null)
+    /** PLAN-23: the workout being previewed, and the active plan day it's scheduled for, if any ([key]: PLAN-28). */
+    data class Preview(val workout: Workout, val runId: String? = null, val key: String? = null)
     val preview = MutableStateFlow<Preview?>(null)
 
     /** HIST-16: List or Month, remembered while the app runs. Month first. */
@@ -84,7 +84,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }, onFinished = { record, track ->
         history.add(record, track)
         // PLAN-5: a ride from a plan day counts for it if long enough.
-        record.plan?.let { p -> plans.onRideSaved(p.runId, LocalDate.parse(p.date), record.id, record.summary.durationSec) }
+        record.plan?.let { p -> plans.onRideSaved(p.runId, p.date, record.id, record.summary.durationSec) }
     }, maxHr = { settings.maxHr.value })
 
     /** HIST-2, HIST-9; PLAN-5: a deleted ride stops counting for its plan day. */
@@ -93,11 +93,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         plans.onRideDeleted(id)
     }
 
-    /** RIDE-20: rides a scheduled plan day. */
-    fun startPlanDay(runId: String, date: String) {
+    /** RIDE-20: rides the scheduled plan day [key] (PLAN-28). */
+    fun startPlanDay(runId: String, key: String) {
         val run = plans.run(runId) ?: return
-        val day = run.day(LocalDate.parse(date)) ?: return
-        session.start(day.workout, PlanRef(run.planId, run.id, day.date))
+        val day = run.day(key) ?: return
+        session.start(day.workout, PlanRef(run.planId, run.id, day.key))
     }
 
     /** HR-10: the highest heart rate held for 10 s in any saved ride, or null if none has heart rate. */

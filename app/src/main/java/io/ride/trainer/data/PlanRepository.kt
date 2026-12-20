@@ -94,10 +94,17 @@ class PlanRepository(
         replaceRun(run.end(today))
     }
 
-    /** PLAN-5: a saved ride started from a plan day counts for it if long enough. */
-    fun onRideSaved(runId: String, date: LocalDate, rideId: String, riddenSec: Int) {
+    /** PLAN-5: a saved ride started from plan day [key] (PLAN-28) counts for it if long enough. */
+    fun onRideSaved(runId: String, key: String, rideId: String, riddenSec: Int) {
         val run = _runs.value.firstOrNull { it.id == runId } ?: return
-        run.withRide(date, rideId, riddenSec)?.let(::replaceRun)
+        run.withRide(key, rideId, riddenSec)?.let(::replaceRun)
+    }
+
+    /** PLAN-24: moves the active plan's day [key] to [to]. Returns false if it can't go there. */
+    fun moveDay(key: String, to: LocalDate, today: LocalDate): Boolean {
+        val moved = active(today)?.move(key, to, today) ?: return false
+        replaceRun(moved)
+        return true
     }
 
     /** PLAN-5: a deleted ride stops counting. */

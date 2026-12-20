@@ -45,6 +45,7 @@ import io.ride.trainer.data.PlanGenerator
 import io.ride.trainer.data.PlanRun
 import io.ride.trainer.data.mondayOf
 import io.ride.trainer.data.state
+import io.ride.trainer.data.weekRows
 import io.ride.trainer.data.weekText
 import java.time.LocalDate
 
@@ -85,7 +86,7 @@ fun PlansScreen(
                 item {
                     ActivePlanCard(
                         active, today, onRideDay,
-                        onPreview = { day -> vm.preview.value = AppViewModel.Preview(day.workout, active.id, day.date); onPreview() },
+                        onPreview = { day -> vm.preview.value = AppViewModel.Preview(day.workout, active.id, day.key); onPreview() },
                         onView = { onOpenPlan(active.planId) }, onEnd = { confirmEnd = true },
                     )
                 }
@@ -171,7 +172,7 @@ private fun ActivePlanCard(
                     val date = monday.plusDays(d.toLong())
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(weekdayName(d + 1).take(2), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                        DayMark(run.day(date)?.state(today))
+                        DayMark(run.stateOn(date, today))
                     }
                 }
             }
@@ -181,7 +182,7 @@ private fun ActivePlanCard(
                     whenText = if (next.localDate == today) "Today" else shortDate(next.localDate),
                     workout = next.workout,
                     state = null,
-                    onRide = { onRideDay(run.id, next.date) },
+                    onRide = { onRideDay(run.id, next.key) },
                     onClick = { onPreview(next) },
                 )
             }
@@ -303,20 +304,19 @@ fun PlanDetailScreen(
                                 if (week.workouts.isEmpty()) "Rest week" else "${PlanGenerator.hoursText((week.totalSec + 30) / 60)} of riding",
                                 style = MaterialTheme.typography.bodySmall, color = muted,
                             )
-                            (0 until 7).forEach { d ->
-                                val workout = week.day(d) ?: return@forEach
-                                val r = run
-                                val date = r?.let { mondayOf(it.startDate).plusDays(7L * w + d) }
-                                val day = if (r != null && date != null) r.day(date) else null
+                            val r = run
+                            weekRows(week, w, r).forEach { row ->
+                                val day = row.day
                                 PlanDayRow(
-                                    whenText = date?.let { shortDate(it) } ?: weekdayName(d + 1),
-                                    workout = day?.workout ?: workout,
+                                    whenText = row.date?.let { shortDate(it) } ?: weekdayName(row.weekday),
+                                    workout = row.workout,
                                     state = day?.state(today),
-                                    onRide = if (r != null && day != null && !day.done) ({ onRideDay(r.id, day.date) }) else null,
+                                    onRide = if (r != null && day != null && !day.done) ({ onRideDay(r.id, day.key) }) else null,
                                     onClick = {
-                                        vm.preview.value = AppViewModel.Preview(day?.workout ?: workout, day?.let { r?.id }, day?.date)
+                                        vm.preview.value = AppViewModel.Preview(row.workout, day?.let { r?.id }, day?.key)
                                         onPreview()
                                     },
+                                    subtitle = day?.let(::movedFrom),
                                 )
                             }
                         }

@@ -1,6 +1,7 @@
 package io.ride.trainer.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -58,12 +59,23 @@ class PlanRepositoryTest {
         repo.save(plan("a"), monday)
         repo.start("a", monday, monday)
         val run = repo.active(monday)!!
-        repo.onRideSaved(run.id, monday, "r1", 600) // too short
-        assertEquals(false, repo.active(monday)!!.day(monday)!!.done)
-        repo.onRideSaved(run.id, monday, "r1", 900)
-        assertTrue(PlanRepository(tmp.root).active(monday)!!.day(monday)!!.done)
+        repo.onRideSaved(run.id, monday.toString(), "r1", 600) // too short
+        assertEquals(false, repo.active(monday)!!.day(monday.toString())!!.done)
+        repo.onRideSaved(run.id, monday.toString(), "r1", 900)
+        assertTrue(PlanRepository(tmp.root).active(monday)!!.day(monday.toString())!!.done)
         repo.onRideDeleted("r1")
-        assertEquals(false, repo.active(monday)!!.day(monday)!!.done)
+        assertEquals(false, repo.active(monday)!!.day(monday.toString())!!.done)
+    }
+
+    @Test // PLAN-24, PLAN-10
+    fun movingADayIsSaved() {
+        val repo = PlanRepository(tmp.root)
+        repo.save(plan("a"), monday)
+        repo.start("a", monday, monday)
+        val wed = monday.plusDays(2)
+        assertTrue(repo.moveDay(wed.toString(), monday.plusDays(3), monday))
+        assertEquals(monday.plusDays(3).toString(), PlanRepository(tmp.root).active(monday)!!.day(wed.toString())!!.date)
+        assertFalse(repo.moveDay(wed.toString(), monday.plusDays(7), monday)) // next week
     }
 
     @Test // PLAN-7

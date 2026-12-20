@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.ride.trainer.data.DayState
+import io.ride.trainer.data.PlanDay
 import io.ride.trainer.data.PlanGenerator
 import io.ride.trainer.data.Workout
 import java.time.DayOfWeek
@@ -49,6 +50,10 @@ fun shortDate(d: LocalDate): String = shortDateFormat.format(d)
 
 /** "Mon" … "Sun" for weekday 1–7. */
 fun weekdayName(d: Int): String = DayOfWeek.of(d).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+
+/** PLAN-26: "Moved from Thu" for a moved day, else null. */
+fun movedFrom(day: PlanDay): String? =
+    if (day.moved) "Moved from ${weekdayName(day.plannedDate.dayOfWeek.value)}" else null
 
 /** "45 min", "1 h 30 min". */
 fun workoutLength(w: Workout): String = PlanGenerator.hoursText((w.totalSec + 30) / 60)

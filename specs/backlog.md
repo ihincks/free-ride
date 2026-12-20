@@ -13,7 +13,6 @@ the relevant spec with status `[planned]`.
   than max heart rate (HR-8), with plans that retest every few weeks.
 - **Adapt the plan** to what actually happened: shift after missed days, or ease off when rides keep missing
   their zone.
-- **Move one plan day** without editing the plan (08-plans.md open question).
 - **ESP32 mod.** A sensor or motor on the C6's resistance mechanism, broadcast as FTMS. This would enable
   ERG mode and programs that set resistance automatically.
 - **Import/export workouts** as files, possibly `.zwo`.

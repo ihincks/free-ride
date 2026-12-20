@@ -1,5 +1,6 @@
 package io.ride.trainer.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,12 +28,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
+import io.ride.trainer.data.PlanRun
 import io.ride.trainer.data.Segment
 import io.ride.trainer.data.Zones
 import io.ride.trainer.data.weekText
@@ -47,8 +54,11 @@ fun WorkoutPreviewScreen(vm: AppViewModel, onRide: (runId: String, date: String)
     val p = preview
     val today = vm.today()
     val run = p?.runId?.let { id -> runs.firstOrNull { it.id == id } }?.takeIf { it.active(today) }
-    val day = p?.date?.let { d -> run?.day(LocalDate.parse(d)) }
+    val day = p?.key?.let { k -> run?.day(k) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // PLAN-24: where the day can move to; empty if it can't.
+    val targets = if (run != null && day != null) run.moveTargets(day.key, today) else emptyList()
+    var moving by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -82,9 +92,13 @@ fun WorkoutPreviewScreen(vm: AppViewModel, onRide: (runId: String, date: String)
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    day?.let(::movedFrom)?.let { Text(it, color = muted) }
                     if (day?.done == true) Text("Done", color = Palette.accentBright)
                     if (run != null && day != null && !day.done) {
-                        Button(onClick = { onRide(run.id, day.date) }) { Text("Ride") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onRide(run.id, day.key) }) { Text("Ride") }
+                            if (targets.isNotEmpty()) OutlinedButton(onClick = { moving = true }) { Text("Move") }
+                        }
                     }
                 }
             }
@@ -98,6 +112,44 @@ fun WorkoutPreviewScreen(vm: AppViewModel, onRide: (runId: String, date: String)
             }
         }
     }
+
+    if (moving && run != null && day != null) {
+        MoveDayDialog(
+            run = run,
+            targets = targets,
+            onMove = { date ->
+                vm.plans.moveDay(day.key, date, today)
+                moving = false
+            },
+            onDismiss = { moving = false },
+        )
+    }
+}
+
+/** PLAN-24: the dates a day can move to, each with what's already on it. */
+@Composable
+private fun MoveDayDialog(run: PlanRun, targets: List<LocalDate>, onMove: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Move to") },
+        text = {
+            Column {
+                targets.forEach { date ->
+                    val on = run.daysOn(date)
+                    Column(Modifier.fillMaxWidth().clickable { onMove(date) }.padding(vertical = 10.dp)) {
+                        Text(shortDate(date), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (on.isEmpty()) "Rest" else on.joinToString(", ") { it.workout.name },
+                            style = MaterialTheme.typography.bodySmall, color = muted,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { DialogButton("Cancel", onDismiss) },
+    )
 }
 
 /** PLAN-23: "Hard · 8 min", then "Zone 4 · Hard · 152–170 bpm · R45 · 85 rpm". */

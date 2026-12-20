@@ -84,18 +84,19 @@ fun HomeScreen(
                 line = "${workouts.size} saved · choose one to ride, or make your own",
                 onClick = onWorkouts,
             )
-            // HOME-1: the plan card follows the active plan.
-            val todayDay = run?.day(today)
+            // HOME-1: the plan card follows the active plan. PLAN-25: today's first workout not done.
+            val todays = run?.daysOn(today).orEmpty()
+            val todayDay = todays.firstOrNull { !it.done }
             val next = run?.next(today)
             when {
-                run != null && todayDay != null && !todayDay.done -> ActionCard(
+                run != null && todayDay != null -> ActionCard(
                     title = "Today: ${todayDay.workout.name} · ${workoutLength(todayDay.workout)}",
                     line = run.weekText(todayDay.week),
-                    onClick = { onPlanDay(run.id, todayDay.date) },
+                    onClick = { onPlanDay(run.id, todayDay.key) },
                     bar = { ZoneBar(todayDay.workout.segments) },
                 )
                 run != null -> ActionCard(
-                    title = if (todayDay?.done == true) "Done for today" else "Rest day",
+                    title = if (todays.isNotEmpty()) "Done for today" else "Rest day",
                     line = next?.let { "Next: ${weekdayName(it.localDate.dayOfWeek.value)} · ${it.workout.name} · ${workoutLength(it.workout)}" }
                         ?: run.planName,
                     onClick = onPlans,

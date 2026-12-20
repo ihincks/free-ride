@@ -103,10 +103,14 @@ fun HistoryCalendarScreen(
 
     val byDay = remember(rides, zone) { ridesByDay(rides, zone) }
     val active = remember(runs, today) { vm.plans.active(today) }
-    // HIST-18: every run's days; the active run wins if two share a date.
+    // HIST-18: every run's days; the active run wins if two share a date. PLAN-25: a date can have several.
     val planDays = remember(runs, active) {
         val all = runs.filter { it.id != active?.id } + listOfNotNull(active)
-        all.flatMap { r -> r.days.map { it.localDate to CalendarDay(r, it) } }.toMap()
+        val map = mutableMapOf<LocalDate, List<CalendarDay>>()
+        all.forEach { r ->
+            r.days.groupBy { it.localDate }.forEach { (d, ds) -> map[d] = ds.sortedBy { it.key }.map { CalendarDay(r, it) } }
+        }
+        map
     }
     val events = remember(runs) { runs.mapNotNull { r -> r.event?.let(LocalDate::parse) }.toSet() }
     // HIST-17: as far ahead as the active plan's last day.
@@ -149,13 +153,15 @@ fun HistoryCalendarScreen(
                     week.forEach { day ->
                         Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp), contentAlignment = Alignment.Center) {
                             if (day != null) {
-                                val planned = planDays[day]
-                                val state = planned?.day?.state(today)
+                                // PLAN-25: the date's first workout not done, or done if all are.
+                                val planned = planDays[day].orEmpty()
+                                val notDone = planned.filter { !it.day.done }
+                                val state = notDone.firstOrNull()?.day?.state(today) ?: planned.firstOrNull()?.let { DayState.Done }
                                 DayCell(
                                     day = day,
                                     hasRides = byDay.containsKey(day),
-                                    scheduledZone = if (planned != null && (state == DayState.Today || state == DayState.Upcoming))
-                                        Zones.hardest(planned.day.workout.segments) ?: 0 else null,
+                                    scheduledZone = if (state == DayState.Today || state == DayState.Upcoming)
+                                        notDone.maxOf { Zones.hardest(it.day.workout.segments) ?: 0 } else null,
                                     missed = state == DayState.Missed,
                                     event = day in events,
                                     isToday = day == today,
@@ -176,10 +182,10 @@ fun HistoryCalendarScreen(
                 )
             }
             val dayRides = selected?.let { byDay[it] }.orEmpty()
-            // HIST-19: the day's scheduled workout above its rides.
-            val planned = selected?.let { planDays[it] }
-            if (planned != null) {
-                item {
+            // HIST-19: the day's scheduled workouts above its rides (PLAN-25: in the order planned).
+            val plannedDays = selected?.let { planDays[it] }.orEmpty()
+            plannedDays.forEach { planned ->
+                item(key = "plan-${planned.run.id}-${planned.day.key}") {
                     val st = planned.day.state(today)
                     RideCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -192,13 +198,15 @@ fun HistoryCalendarScreen(
                                 },
                                 workout = planned.day.workout,
                                 state = st,
-                                subtitle = planned.run.planName + " · " + planned.run.weekText(planned.day.week),
+                                subtitle = listOfNotNull(
+                                    planned.run.planName, planned.run.weekText(planned.day.week), movedFrom(planned.day),
+                                ).joinToString(" · "),
                                 // Only the active plan's days can be ridden; ended plans' days are a record.
                                 onRide = if (!planned.day.done && planned.run.id == active?.id)
-                                    ({ onRideDay(planned.run.id, planned.day.date) }) else null,
+                                    ({ onRideDay(planned.run.id, planned.day.key) }) else null,
                                 onClick = {
                                     vm.preview.value = AppViewModel.Preview(
-                                        planned.day.workout, planned.run.id.takeIf { it == active?.id }, planned.day.date,
+                                        planned.day.workout, planned.run.id.takeIf { it == active?.id }, planned.day.key,
                                     )
                                     onPreview()
                                 },
@@ -208,7 +216,7 @@ fun HistoryCalendarScreen(
                 }
             }
             // HIST-19: a day still to come with a workout doesn't need "no rides".
-            val upcoming = selected != null && planned != null && !selected.isBefore(today)
+            val upcoming = selected != null && plannedDays.isNotEmpty() && !selected.isBefore(today)
             if (selected != null && dayRides.isEmpty() && !upcoming) {
                 item {
                     Text("No rides on this day.", color = MaterialTheme.colorScheme.onSurfaceVariant)

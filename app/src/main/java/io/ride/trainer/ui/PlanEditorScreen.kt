@@ -41,6 +41,7 @@ import io.ride.trainer.data.Plan
 import io.ride.trainer.data.PlanGenerator
 import io.ride.trainer.data.PlanWeek
 import io.ride.trainer.data.Workout
+import io.ride.trainer.data.hasMovedDays
 import io.ride.trainer.data.withNewIds
 
 /** PLAN-13: the week [w], day [d] of [plan] set to [workout] (null for rest). */
@@ -66,6 +67,8 @@ fun PlanEditorScreen(vm: AppViewModel, onEditDay: (week: Int, day: Int, new: Boo
     var dayMenu by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var choosing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // PLAN-27: saving the active plan puts its moved days back.
+    val movesReset = remember(plan.id) { vm.plans.active(vm.today())?.takeIf { it.planId == plan.id }?.hasMovedDays == true }
 
     fun update(p: Plan) { vm.planDraft.value = p }
     val valid = plan.name.isNotBlank() && plan.workoutCount > 0
@@ -95,6 +98,9 @@ fun PlanEditorScreen(vm: AppViewModel, onEditDay: (week: Int, day: Int, new: Boo
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (movesReset) item {
+                Text("Saving puts moved days back on their planned days.", color = muted)
+            }
             item {
                 OutlinedTextField(
                     value = plan.name, onValueChange = { update(plan.copy(name = it)) },
