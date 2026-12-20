@@ -63,4 +63,43 @@ object RideIcons {
             }
         }.build()
     }
+
+    /** LOOK-12: the Heart outline, for the Devices toggle. */
+    val HeartOutline: ImageVector by lazy {
+        ImageVector.Builder("HeartOutline", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 20f)
+                curveTo(5.5f, 15f, 3f, 11.8f, 3f, 8.7f)
+                curveTo(3f, 6.1f, 5f, 4f, 7.6f, 4f)
+                curveTo(9.4f, 4f, 11f, 5f, 12f, 6.6f)
+                curveTo(13f, 5f, 14.6f, 4f, 16.4f, 4f)
+                curveTo(19f, 4f, 21f, 6.1f, 21f, 8.7f)
+                curveTo(21f, 11.8f, 18.5f, 15f, 12f, 20f)
+                close()
+            }
+        }.build()
+    }
+
+    /** LOOK-12: the Bluetooth rune, beside a device's connection status. */
+    val Bluetooth: ImageVector by lazy {
+        ImageVector.Builder("Bluetooth", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(6.5f, 7f)
+                lineTo(17f, 16.5f)
+                lineTo(12f, 21f)
+                lineTo(12f, 3f)
+                lineTo(17f, 7.5f)
+                lineTo(6.5f, 17f)
+            }
+        }.build()
+    }
 }

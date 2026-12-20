@@ -1,6 +1,7 @@
 package io.ride.trainer.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.ride.trainer.AppViewModel
@@ -97,11 +99,16 @@ fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(if (vm.programs.get(programId) == null) "New program" else "Edit program") },
-                navigationIcon = { TextButton(onClick = { if (dirty) confirmDiscard = true else onDone() }) { Text("Cancel") } },
-                actions = { Button(onClick = ::save, enabled = valid) { Text("Save") } },
-            )
+            // LOOK-11: the skyline behind the title bar.
+            ForestHeader(skyline = 8.dp) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    title = { Text(if (vm.programs.get(programId) == null) "New program" else "Edit program") },
+                    navigationIcon = { TextButton(onClick = { if (dirty) confirmDiscard = true else onDone() }) { Text("Cancel") } },
+                    actions = { Button(onClick = ::save, enabled = valid) { Text("Save") } },
+                )
+            }
         }
     ) { pad ->
         LazyColumn(
@@ -176,7 +183,7 @@ private fun SegmentCard(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    RideCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${index + 1}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp))

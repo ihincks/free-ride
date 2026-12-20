@@ -1,6 +1,7 @@
 package io.ride.trainer.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
@@ -73,7 +75,7 @@ fun HistoryScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(
+                RideCard(
                     Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                 ) {
@@ -100,7 +102,7 @@ internal fun RideRow(r: RideRecord, onClick: () -> Unit) {
         s.avgHeartRate?.let { "$it bpm avg" },
         s.kcal?.let { "$it kcal" },
     ).joinToString(" · ")
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    RideCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(formatRideDate(r.startedAt), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -127,11 +129,16 @@ fun HistoryDetailScreen(vm: AppViewModel, rideId: String, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(record?.summary?.programName ?: "Ride") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                actions = { if (record != null) TextButton(onClick = { confirmDelete = true }) { Text("Delete") } },
-            )
+            // LOOK-11: the skyline behind the title bar.
+            ForestHeader(skyline = 8.dp) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    title = { Text(record?.summary?.programName ?: "Ride") },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    actions = { if (record != null) TextButton(onClick = { confirmDelete = true }) { Text("Delete") } },
+                )
+            }
         },
     ) { pad ->
         if (record == null) {

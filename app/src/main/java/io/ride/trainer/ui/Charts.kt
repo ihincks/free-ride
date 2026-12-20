@@ -1,7 +1,7 @@
 package io.ride.trainer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalContentColor
@@ -73,10 +72,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-/**
- * Series colors are steps from the dataviz reference palette, one hue per metric, chosen separately for
- * light and dark surfaces. The terrain uses its own earth colors.
- */
+/** LOOK-5: one color per metric, and the terrain's landscape colors. */
 @Immutable
 data class ChartPalette(
     val heartRate: Color,
@@ -91,19 +87,15 @@ data class ChartPalette(
     val muted: Color,
 )
 
-private val DarkCharts = ChartPalette(
-    heartRate = Color(0xFFE24D8B), power = Color(0xFFE76624), cadence = Color(0xFF338CED), resistance = Color(0xFF9887EF),
-    sky = Color(0xFF338CED), grass = Color(0xFF6DBE45), soilTop = Color(0xFF7A5A3A), soilBottom = Color(0xFF3B2A1B),
-    muted = Color(0xFF4A4A4A),
-)
-private val LightCharts = ChartPalette(
-    heartRate = Color(0xFFEE7FAC), power = Color(0xFFF47230), cadence = Color(0xFF257DE0), resistance = Color(0xFF6A4CE2),
-    sky = Color(0xFF257DE0), grass = Color(0xFF4E9A2E), soilTop = Color(0xFF9C7650), soilBottom = Color(0xFF5A3F2B),
-    muted = Color(0xFF8E8E8E),
+/** LOOK-5. */
+val Charts = ChartPalette(
+    heartRate = Color(0xFF7CB742), power = Color(0xFFFA7A1E), cadence = Color(0xFF7CD756), resistance = Color(0xFF8660CF),
+    sky = Color(0xFF86C340), grass = Color(0xFF86C340), soilTop = Color(0xFF3A4530), soilBottom = Color(0xFF1E271C),
+    muted = Color(0xFF1F2B26),
 )
 
 @Composable
-fun chartPalette(): ChartPalette = if (isSystemInDarkTheme()) DarkCharts else LightCharts
+fun chartPalette(): ChartPalette = Charts // LOOK-5: always dark, no light variant
 
 /** Half the distance between the bicycle's wheel centers (RIDE-17). */
 private val BikeHalfWheelbase = 6.5.dp
@@ -177,6 +169,8 @@ private class Series(
     val floor: Int? = null,
     /** Whether the live value is written by the line's head (RIDE-8). Heart rate's is in the title instead. */
     val labelled: Boolean = true,
+    /** Whether the line has a filled area under it, fading toward the bottom (RIDE-18, LOOK-5). */
+    val filled: Boolean = false,
 )
 
 /** RIDE-17, RIDE-18, RIDE-19: terrain, effort and heart rate, on one time axis. */
@@ -200,7 +194,7 @@ fun RideCharts(
         )
     }
     val heart = remember(palette) {
-        listOf(Series("Heart rate", "bpm", palette.heartRate, { it.heartRate }, labelled = false))
+        listOf(Series("Heart rate", "bpm", palette.heartRate, { it.heartRate }, labelled = false, filled = true))
     }
     // RIDE-8: the live heart rate and its source (HR-5) go in the title, e.g. "Heart rate (142 bpm · Sensor)".
     val heartTitle = if (live == null) "Heart rate (bpm)" else {
@@ -233,7 +227,8 @@ private fun ChartFrame(
     background: Brush = SolidColor(MaterialTheme.colorScheme.surfaceContainer),
     content: @Composable (Modifier) -> Unit,
 ) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(background)) {
+    // LOOK-8: a panel with a thin edge.
+    Box(modifier.clip(PanelShape).background(background).border(CardEdge, PanelShape)) {
         content(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 4.dp))
         Box(Modifier.padding(start = 10.dp, top = 3.dp)) { title() }
     }
@@ -267,7 +262,7 @@ private fun TerrainChart(
     )
     val ink = MaterialTheme.colorScheme.onSurface
     val surface = MaterialTheme.colorScheme.surfaceContainer
-    val sky = Brush.verticalGradient(listOf(lerp(surface, palette.sky, 0.22f), surface))
+    val sky = Brush.verticalGradient(listOf(lerp(surface, palette.sky, 0.12f), surface))
 
     ChartFrame({ ChartTitle(if (program) "Terrain" else "Terrain · resistance ridden") }, modifier, sky) { m ->
         Spacer(m.drawWithCache {
@@ -418,19 +413,29 @@ private fun SeriesChart(
             val bottom = h - stroke.width / 2
             val dashes = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
 
-            class Line(val color: Color, val solid: Path, val dashed: Path, val dots: List<Offset>, val head: Offset?, val end: Offset?)
+            class Line(
+                val color: Color, val solid: Path, val dashed: Path, val dots: List<Offset>, val head: Offset?, val end: Offset?,
+                val area: Path?,
+            )
             val lines = series.mapIndexed { i, s ->
                 val r = ranges[i]
                 fun point(t: Int, v: Int) = Offset(x(t), if (r != null) y(r, v) else bottom)
                 val solid = Path()
                 val dashed = Path()
                 val dots = mutableListOf<Offset>()
+                val area = if (s.filled) Path() else null
                 val runs = lineRuns(samples, s.value)
                 runs.forEachIndexed { k, run ->
                     when (run) {
                         is LineRun.Data -> {
                             run.points.forEachIndexed { j, (t, v) ->
                                 if (j == 0) solid.moveTo(x(t), point(t, v).y) else solid.lineTo(x(t), point(t, v).y)
+                            }
+                            if (area != null && run.points.size > 1) {
+                                area.moveTo(x(run.points.first().first), h)
+                                run.points.forEach { (t, v) -> area.lineTo(x(t), point(t, v).y) }
+                                area.lineTo(x(run.points.last().first), h)
+                                area.close()
                             }
                             // A lone reading has no line; mark it so it isn't lost.
                             if (run.points.size == 1) dots += point(run.points[0].first, run.points[0].second)
@@ -453,7 +458,7 @@ private fun SeriesChart(
                 val lastRun = runs.lastOrNull()
                 val head = (lastRun as? LineRun.Data)?.points?.last()?.let { (t, v) -> point(t, v) }
                 val end = head ?: (lastRun as? LineRun.Missing)?.let { Offset(x(it.toSec), bottom) }
-                Line(s.color, solid, dashed, dots, head, end)
+                Line(s.color, solid, dashed, dots, head, end, area)
             }
 
             // Labels sit just right of each line's head, in the line's color, nudged apart vertically if they'd overlap.
@@ -487,6 +492,9 @@ private fun SeriesChart(
                     drawText(lay, topLeft = Offset(2.dp.toPx(), if (atTop) 0f else h - lay.size.height))
                 }
                 lines.forEach { line ->
+                    line.area?.let {
+                        drawPath(it, Brush.verticalGradient(listOf(line.color.copy(alpha = 0.4f), line.color.copy(alpha = 0.03f)), 0f, h))
+                    }
                     drawPath(line.dashed, line.color.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx(), pathEffect = dashes))
                     drawPath(line.solid, line.color, style = stroke)
                     line.dots.forEach { drawCircle(line.color, radius = 2.dp.toPx(), center = it) }

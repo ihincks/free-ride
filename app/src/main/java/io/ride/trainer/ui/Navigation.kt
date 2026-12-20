@@ -3,13 +3,15 @@ package io.ride.trainer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +23,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.navigation.compose.rememberNavController
 import io.ride.trainer.AppViewModel
 import kotlinx.coroutines.launch
@@ -57,14 +61,30 @@ fun RideNavHost() {
             BackHandler(enabled = pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
             Scaffold(
                 topBar = {
-                    // HIST-14: tabs name the pages and replace their title bars.
-                    PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.statusBarsPadding()) {
-                        TABS.forEachIndexed { i, label ->
-                            Tab(
-                                selected = pager.currentPage == i,
-                                onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                                text = { Text(label) },
-                            )
+                    // HIST-14: tabs name the pages and replace their title bars. LOOK-9, LOOK-11: over the skyline.
+                    ForestHeader {
+                        PrimaryTabRow(
+                            selectedTabIndex = pager.currentPage,
+                            containerColor = Color.Transparent,
+                            contentColor = Palette.text,
+                            indicator = {
+                                TabRowDefaults.PrimaryIndicator(
+                                    Modifier.tabIndicatorOffset(pager.currentPage, matchContentSize = true),
+                                    width = Dp.Unspecified,
+                                    color = Palette.accentBright,
+                                )
+                            },
+                            divider = { HorizontalDivider(color = Palette.line) },
+                        ) {
+                            TABS.forEachIndexed { i, label ->
+                                Tab(
+                                    selected = pager.currentPage == i,
+                                    onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                                    text = { Text(label, style = MaterialTheme.typography.titleSmall) },
+                                    selectedContentColor = Palette.text,
+                                    unselectedContentColor = Palette.text,
+                                )
+                            }
                         }
                     }
                 },

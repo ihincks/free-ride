@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,10 +22,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -106,13 +106,19 @@ fun RideScreen(vm: AppViewModel, programId: String, onExit: () -> Unit) {
     val finished = summary
     val liveContext = LiveContext(state.segment, live.heartRateSource)
 
-    Surface(Modifier.fillMaxSize()) {
+    // Surface stretches its child to fill it, so the skyline sits in a plain Box inside.
+    Surface(Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
+        // LOOK-11: the skyline behind the top of the screen, and in portrait room for it above the header.
+        Box(Modifier.fillMaxWidth()) {
+            ForestBackdrop(Modifier.matchParentSize())
+            Spacer(Modifier.statusBarsPadding().height(if (landscape) 56.dp else 84.dp))
+        }
         AdaptiveRideLayout(
             // In landscape the bars are hidden, so only the camera cutout needs avoiding. Ignoring the
             // bar insets there also stops the layout jumping when a swipe shows them briefly.
             modifier = Modifier.fillMaxSize()
                 .windowInsetsPadding(if (landscape) WindowInsets.displayCutout else WindowInsets.safeDrawing)
-                .padding(12.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = if (landscape) 12.dp else 44.dp),
             info = { m ->
                 if (finished != null) {
                     SummaryStats(finished, "Ride complete", m)
@@ -135,7 +141,7 @@ fun RideScreen(vm: AppViewModel, programId: String, onExit: () -> Unit) {
                 }
             },
         )
-    }
+    } }
 
     if (confirmStop) {
         AlertDialog(
@@ -286,8 +292,9 @@ private fun NextUp(next: Segment) {
         next.targetPower?.let { "$it W" },
     ).joinToString(" · ")
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh, // LOOK-3: Raised
+        shape = PanelShape,
+        border = CardEdge,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -341,7 +348,7 @@ fun SummaryStats(record: RideRecord, title: String, modifier: Modifier) {
 
 @Composable
 private fun StatCell(label: String, value: String, modifier: Modifier) {
-    Card(
+    RideCard(
         modifier = modifier.fillMaxHeight(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {

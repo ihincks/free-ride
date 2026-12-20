@@ -12,6 +12,7 @@ when they disagree, either the code has a bug or the spec needs a deliberate cha
 | [04-programs.md](04-programs.md) | `PROG` | Workout programs: model, storage, editing |
 | [05-ride.md](05-ride.md) | `RIDE` | Running a ride: timer, targets, cues, summary |
 | [06-history.md](06-history.md) | `HIST` | Saved rides: storage, list, detail |
+| [07-look.md](07-look.md) | `LOOK` | Theme: palette, shapes and visual motifs |
 | [backlog.md](backlog.md) | — | Planned and possible future work |
 
 ## Conventions

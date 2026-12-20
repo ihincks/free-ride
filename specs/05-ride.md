@@ -93,8 +93,8 @@
     The vertical scale fits the lowest and highest points, and is at least 5 × the axis length in
     seconds tall, so a gentle ride doesn't look mountainous. There's room below the lowest point for labels.
 
-  It's styled as a landscape cross-section: earth-colored ground under a grass-colored ridge line, against
-  a faint sky. Corners between segments are rounded into hills.
+  It's styled as a landscape cross-section: dark olive ground under a grass-green ridge line, against
+  a faint green sky (colours in LOOK-5). Corners between segments are rounded into hills.
 
   In a program ride, the terrain comes from each segment's target resistance, across the program's
   duration. Each segment is a slab of ground, labelled with its target resistance ("R45") and length
@@ -111,7 +111,7 @@
     10% above the highest reading so far, 10% above the program's highest target for that metric, and a
     minimum (power 200 W, cadence 120 rpm, resistance none). The lines are named by their labels (RIDE-8),
     not a legend.
-  - **Heart rate**: one line, with its vertical range labelled.
+  - **Heart rate**: one line over a filled area that fades toward the bottom, with its vertical range labelled.
 
   Missing readings are drawn as a dashed line along the bottom of the chart, joined to the readings on
   either side by dashes, so the line stays continuous. A line with no readings at all is dashed along the

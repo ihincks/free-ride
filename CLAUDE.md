@@ -27,7 +27,7 @@ app/   phone app (io.ride.trainer)
   ble/     BLE scan/connect (BleLink base; BikeConnection, HeartRateSensor) and payload parsers (Parsers): BIKE-*, HR-*
   data/    Program model, JSON repository, starter programs: PROG-*; ride history (RideHistory): HIST-*
   ride/    ride timer, cues, samples and summary (RideSession, RideData), live merge (LiveMerge): RIDE-*, HR-5
-  ui/      Compose screens: Home, Editor, Ride, Devices (bike and heart rate), History; charts (Charts.kt)
+  ui/      Compose screens: Home, Editor, Ride, Devices (bike and heart rate), History; charts (Charts.kt); theme and palette (Theme.kt): LOOK-*
 specs/ requirements
 ```
 

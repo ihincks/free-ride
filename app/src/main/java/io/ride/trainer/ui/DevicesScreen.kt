@@ -1,6 +1,13 @@
 package io.ride.trainer.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,7 +42,11 @@ import io.ride.trainer.ble.Gatt
 import io.ride.trainer.ble.Link
 
 /** Which panel the Devices tab shows (BIKE-14). */
-enum class DevicePanel(val label: String) { Bike("Bike"), HeartRate("Heart rate") }
+/** LOOK-12: each panel's toggle label and icon. */
+enum class DevicePanel(val label: String, val icon: ImageVector) {
+    Bike("Bike", RideIcons.Bike),
+    HeartRate("Heart rate", RideIcons.HeartOutline),
+}
 
 /**
  * BIKE-14: the Devices tab. A toggle picks the bike's or the heart-rate sensor's panel.
@@ -58,6 +68,7 @@ fun DevicesScreen(vm: AppViewModel, panel: DevicePanel, onPanel: (DevicePanel) -
                     selected = panel == p,
                     onClick = { onPanel(p) },
                     shape = SegmentedButtonDefaults.itemShape(i, DevicePanel.entries.size),
+                    icon = { Icon(p.icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
                 ) { Text(p.label) }
             }
         }
@@ -125,16 +136,21 @@ private fun DeviceList(
     ) {
         item { header() }
         item {
-            Card(Modifier.fillMaxWidth()) {
+            RideCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        when (status.link) {
-                            Link.Connected -> "Connected to ${status.name ?: status.address}"
-                            Link.Connecting -> "Connecting to ${status.name ?: status.address}…"
-                            Link.Disconnected -> "Not connected"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    // LOOK-12: a Bluetooth icon beside the status line.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(RideIcons.Bluetooth, contentDescription = null, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            when (status.link) {
+                                Link.Connected -> "Connected to ${status.name ?: status.address}"
+                                Link.Connecting -> "Connecting to ${status.name ?: status.address}…"
+                                Link.Disconnected -> "Not connected"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
                     status.source?.let { Text("Reading data from: $it") }
                     if (status.link == Link.Connected) Text(liveText)
                     status.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -154,7 +170,7 @@ private fun DeviceList(
 
         if (status.services.isNotEmpty() || status.raw.isNotEmpty()) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                RideCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
                         Text("Services: " + status.services.joinToString(", "))
@@ -167,10 +183,14 @@ private fun DeviceList(
         }
 
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text("Nearby devices", style = MaterialTheme.typography.titleMedium)
                 if (scanning) OutlinedButton(onClick = link::stopScan) { Text("Stop scan") }
-                else Button(onClick = link::startScan) { Text("Scan") }
+                else FilledTonalButton(onClick = link::startScan) { Text("Scan") } // LOOK-7
             }
         }
         item {
@@ -187,7 +207,7 @@ private fun DeviceList(
 
 @Composable
 private fun DeviceRow(d: FoundDevice, tag: String?, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    RideCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(16.dp)) {
             Text((d.name ?: "Unnamed") + if (tag != null) "  ($tag)" else "", style = MaterialTheme.typography.titleMedium)
             Text(
