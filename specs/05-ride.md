@@ -34,7 +34,9 @@
     The live value follows the arrow, e.g. "▲ 82". Both are colored as in RIDE-9.
   - elapsed time and time left
   - overall progress, as the marker on the terrain chart (RIDE-17)
-  - a "Next" line with the next segment's name, duration and targets
+  - a "Next" line with the next segment's name, duration and targets. Since 2026-12-20 its targets go on a second,
+    smaller line under the name and duration, and neither line is cut off: a line too long for the screen wraps
+    (it was one line ending in "…" before)
 
   A free ride shows a large elapsed-time counter instead of the countdown, and no targets.
 - **RIDE-8** `[impl, unverified]` There are no metric tiles. On the effort and heart rate charts, each line's latest

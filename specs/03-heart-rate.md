@@ -43,11 +43,14 @@ not training jargon.
 
   | Zone | Name | % of max | How it feels (shown in the app) |
   |---|---|---|---|
-  | 1 | Very easy | 50–60 | Barely working; for warming up and recovering |
-  | 2 | Easy | 60–70 | Comfortable; you could chat all day |
-  | 3 | Steady | 70–80 | Working; you can talk in short sentences |
-  | 4 | Hard | 80–90 | Tough but sustainable; a few words at a time |
-  | 5 | Very hard | 90+ | Short efforts only; you can't talk |
+  | 1 | Very easy | 50–60 | Barely working |
+  | 2 | Easy | 60–70 | Could chat all day |
+  | 3 | Steady | 70–80 | Talk in short sentences |
+  | 4 | Hard | 80–90 | A few words at a time |
+  | 5 | Very hard | 90+ | Can't talk |
+
+  The feel is kept short so it fits on one line beside a bpm range on the ride screen (RIDE-21);
+  until 2026-12-20 each had a second clause, such as "Barely working; for warming up and recovering".
 
   Bpm ranges are rounded to whole bpm. Below 50% is "below zone 1".
 - **HR-10** `[impl, unverified]` **Suggested maximum.** If saved rides have heart rate, the app suggests the highest

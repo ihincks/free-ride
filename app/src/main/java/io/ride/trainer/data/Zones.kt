@@ -11,11 +11,11 @@ object Zones {
     private val lowerPct = listOf(50, 60, 70, 80, 90)
     private val names = listOf("Very easy", "Easy", "Steady", "Hard", "Very hard")
     private val feels = listOf(
-        "Barely working; for warming up and recovering",
-        "Comfortable; you could chat all day",
-        "Working; you can talk in short sentences",
-        "Tough but sustainable; a few words at a time",
-        "Short efforts only; you can't talk",
+        "Barely working",
+        "Could chat all day",
+        "Talk in short sentences",
+        "A few words at a time",
+        "Can't talk",
     )
 
     val all: IntRange = 1..COUNT

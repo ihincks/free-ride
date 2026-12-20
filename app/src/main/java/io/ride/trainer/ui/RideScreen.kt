@@ -352,26 +352,31 @@ private fun NextUp(next: Segment) {
             Text("Next", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
             next.zone?.let { ZoneDot(it); Spacer(Modifier.width(6.dp)) }
-            Text(
-                nextLine(next),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // RIDE-7: what it is, then its targets underneath; both wrap rather than being cut off.
+            Column {
+                Text(nextLine(next), style = MaterialTheme.typography.titleMedium)
+                nextTargets(next)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
 
-/** RIDE-7, RIDE-21: e.g. "Recover · Very easy · 2 min · R25 · 85 rpm", or "Hard · 4 min". */
+/** RIDE-7, RIDE-21: e.g. "Recover · Very easy · 2 min", or "Hard · 4 min". */
 internal fun nextLine(next: Segment): String = listOfNotNull(
     next.name.ifBlank { null },
     next.zone?.let { Zones.name(it) },
     if (next.name.isBlank() && next.zone == null) "Segment" else null,
     shortDuration(next.durationSec),
+).distinct().joinToString(" · ")
+
+/** RIDE-7: the next segment's targets, e.g. "R25 · 85 rpm", or null if it has none. */
+internal fun nextTargets(next: Segment): String? = listOfNotNull(
     next.targetResistance?.let { "R$it" },
     next.targetCadence?.let { "$it rpm" },
     next.targetPower?.let { "$it W" },
-).distinct().joinToString(" · ")
+).joinToString(" · ").ifEmpty { null }
 
 /** RIDE-12, HIST-8: the summary values as a grid of labelled numbers. Missing values are hidden. */
 @Composable
