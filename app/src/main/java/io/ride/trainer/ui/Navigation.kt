@@ -31,7 +31,6 @@ import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
-    const val WORKOUTS = "workouts"
     const val EDIT = "edit/{id}"
     const val RIDE = "ride/{id}"
     const val RIDE_PLAN = "ride-plan/{run}/{key}"
@@ -55,7 +54,7 @@ object Routes {
 }
 
 /** HOME-2: labels for the pager's pages, left to right. */
-private val TABS = listOf("Home", "Plans", "Calendar", "Devices")
+private val TABS = listOf("Home", "Plan", "Calendar", "Devices")
 private const val PLANS_PAGE = 1
 private const val DEVICES_PAGE = 3
 
@@ -113,9 +112,13 @@ fun RideNavHost() {
                         0 -> HomeScreen(
                             vm = vm,
                             onFreeRide = { nav.navigate(Routes.ride(Routes.FREE_RIDE)) },
-                            onWorkouts = { nav.navigate(Routes.WORKOUTS) },
+                            onRide = { nav.navigate(Routes.ride(it)) },
+                            onEdit = { nav.navigate(Routes.edit(it)) },
                             onPlanDay = rideDay,
+                            onPreview = { nav.navigate(Routes.PREVIEW) },
                             onPlans = { scope.launch { pager.animateScrollToPage(PLANS_PAGE) } },
+                            onGenerate = { nav.navigate(Routes.generate(null)) },
+                            onNewBlank = { vm.editPlan(null); nav.navigate(Routes.PLAN_EDIT) },
                             onDevices = { toDevices(DevicePanel.Bike) },
                             onHeartRate = { toDevices(DevicePanel.HeartRate) },
                         )
@@ -140,14 +143,6 @@ fun RideNavHost() {
                     }
                 }
             }
-        }
-        composable(Routes.WORKOUTS) {
-            WorkoutsScreen(
-                vm = vm,
-                onRide = { nav.navigate(Routes.ride(it)) },
-                onEdit = { nav.navigate(Routes.edit(it)) },
-                onBack = { nav.popBackStack() },
-            )
         }
         composable(Routes.HISTORY_RIDE) { entry ->
             HistoryDetailScreen(vm = vm, rideId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })

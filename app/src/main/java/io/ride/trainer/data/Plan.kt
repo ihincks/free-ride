@@ -137,9 +137,12 @@ data class PlanRun(
         return on.firstOrNull { !it.done }?.state(today) ?: DayState.Done
     }
 
-    /** HOME-1, PLAN-11, PLAN-25: the first day from [today] on that isn't done. */
-    fun next(today: LocalDate): PlanDay? =
-        days.filter { !it.done && !it.localDate.isBefore(today) }.minWithOrNull(compareBy({ it.date }, { it.key }))
+    /** PLAN-11, PLAN-25: the first day from [today] on that isn't done. */
+    fun next(today: LocalDate): PlanDay? = upcoming(today, 1).firstOrNull()
+
+    /** HOME-3, PLAN-25: the first [count] days from [today] on that aren't done, in date order. */
+    fun upcoming(today: LocalDate, count: Int): List<PlanDay> =
+        days.filter { !it.done && !it.localDate.isBefore(today) }.sortedWith(compareBy({ it.date }, { it.key })).take(count)
 
     /** PLAN-24: the dates the day [key] can move to: the rest of its week from [today] on. Empty if it can't move. */
     fun moveTargets(key: String, today: LocalDate): List<LocalDate> {

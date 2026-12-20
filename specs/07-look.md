@@ -54,7 +54,7 @@ icon bar and Settings screen are not adopted (see LOOK-9).
   On accent at least 3:1 on Accent and Tonal.
 
 - **LOOK-14** `[impl, unverified]` Zone colours, used for zone targets (RIDE-21), the time-in-zone bar (RIDE-22), heart-rate
-  chart bands (RIDE-24), zone bars on workout and plan rows (PROG-19, PLAN-12) and calendar rings (HIST-18).
+  chart bands (RIDE-24), zone bars on workout and plan rows (HOME-4, PLAN-12) and calendar rings (HIST-18).
   They run cool to warm with effort:
 
   | Zone | Colour |
@@ -75,10 +75,11 @@ icon bar and Settings screen are not adopted (see LOOK-9).
 ## Motifs
 
 - **LOOK-7** `[impl, unverified]` Buttons are pill-shaped (fully rounded ends). There are four kinds, in order of emphasis:
-  - **primary**: filled Accent with On accent text (e.g. "Free ride", "Ride", "Reconnect")
+  - **primary**: filled Accent with On accent text (e.g. "Ride", "Reconnect", "Make a plan for me")
   - **tonal**: filled Tonal with On accent text, for frequent secondary actions (e.g. "Pause", "Scan")
-  - **secondary**: outlined in Outline, with Text-coloured text (e.g. "New workout", "Stop")
-  - **tertiary**: Accent text with no fill or border (e.g. "Edit", "Forget bike", the calendar's month arrows)
+  - **secondary**: outlined in Outline, with Text-coloured text (e.g. "Start from scratch", "Stop")
+  - **tertiary**: Accent text with no fill or border (e.g. "Edit", "New workout format", "Forget bike",
+    the calendar's month arrows)
 
   Dialog buttons stay in Text colour (they sit on Raised, where the semibold weight keeps them readable).
 - **LOOK-8** `[impl, unverified]` Cards are filled Card colour with 16 dp rounded corners and a 1 dp Card edge border,
@@ -87,7 +88,7 @@ icon bar and Settings screen are not adopted (see LOOK-9).
 - **LOOK-9** `[impl, unverified]` The tab bar (HOME-2) sits over the forest header (LOOK-11). Tab labels are Text colour;
   the selected tab has an Accent bright underline. A thin Line divider runs under the bar. There is no
   bottom navigation bar and no Settings screen.
-- **LOOK-10** `[impl, unverified]` Section headings (e.g. "Your plans", "Nearby devices") are Text colour in the same title
+- **LOOK-10** `[impl, unverified]` Section headings (e.g. "Saved plans", "Nearby devices") are Text colour in the same title
   type as card titles, directly on the background rather than in a card.
 - **LOOK-11** `[impl, unverified]` **Forest header.** The top of each screen, behind the status bar, shows a skyline:
   a dark misty green sky over layered mountain ridges, lighter and hazier with distance, with a pine-tree line

@@ -30,7 +30,7 @@ data class LiveMetrics(
 const val ZONE_SETTLE_MS = 45_000L
 
 /** RIDE-20: what a ride with no workout is called. */
-const val FREE_RIDE_NAME = "Free ride"
+const val FREE_RIDE_NAME = "Just ride"
 
 enum class RideStatus { Idle, Running, Paused, Finished }
 

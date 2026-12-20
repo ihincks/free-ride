@@ -56,7 +56,7 @@ private fun planSummary(p: Plan): String = listOf(
     "${PlanGenerator.hoursText((p.avgWeekSec + 30) / 60)} a week",
 ).joinToString(" · ")
 
-/** PLAN-11: the Plans tab. */
+/** PLAN-11: the Plan tab. */
 @Composable
 fun PlansScreen(
     vm: AppViewModel,
@@ -103,7 +103,7 @@ fun PlansScreen(
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Your plans", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("Saved plans", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Box {
                         OutlinedButton(onClick = { newMenu = true }) { Text("New plan") }
                         DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
@@ -223,6 +223,9 @@ fun PlanDetailScreen(
     val active = remember(runs, today) { vm.plans.active(today) }
     val run = active?.takeIf { it.planId == plan?.id }
     var askStart by remember { mutableStateOf(false) }
+    // PLAN-4: starting while another plan is active confirms ending it first.
+    var confirmReplace by remember { mutableStateOf(false) }
+    val beginStart: () -> Unit = { if (active != null && run == null) confirmReplace = true else askStart = true }
     var confirmDelete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -281,14 +284,14 @@ fun PlanDetailScreen(
                     Text(planSummary(plan), style = MaterialTheme.typography.bodyMedium)
                     if (isDraft) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { askStart = true }) { Text("Save and start") }
+                            Button(onClick = beginStart) { Text("Save and start") }
                             OutlinedButton(onClick = { vm.plans.save(plan, today); onSaved(plan.id) }) { Text("Save") }
                         }
                         TextButton(onClick = onChangeAnswers) { Text("Change answers") }
                     } else if (run != null) {
                         Text("Active · started ${shortDate(run.startDate)}", color = Palette.accentBright)
                     } else {
-                        Button(onClick = { askStart = true }) { Text("Start this plan") }
+                        Button(onClick = beginStart) { Text("Start this plan") }
                     }
                 }
             }
@@ -326,6 +329,21 @@ fun PlanDetailScreen(
         }
     }
 
+    if (confirmReplace && plan != null && active != null) {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            title = { Text("End ${active.planName}?") },
+            text = {
+                Text(
+                    "Only one plan can be active. Starting ${plan.name} ends ${active.planName}: its upcoming " +
+                        "workouts are taken off the calendar, and past days stay as a record.",
+                )
+            },
+            confirmButton = { DialogButton("End it and continue") { confirmReplace = false; askStart = true } },
+            dismissButton = { DialogButton("Cancel") { confirmReplace = false } },
+        )
+    }
+
     if (askStart && plan != null) {
         StartPlanDialog(
             vm = vm,
@@ -357,12 +375,11 @@ fun PlanDetailScreen(
     }
 }
 
-/** PLAN-4: pick a start date; warns that another active plan will end. */
+/** PLAN-4: pick a start date. Ending another active plan is confirmed before this. */
 @Composable
 private fun StartPlanDialog(vm: AppViewModel, plan: Plan, initial: LocalDate, onDismiss: () -> Unit, onStart: (LocalDate) -> Unit) {
     val today = vm.today()
     var start by remember { mutableStateOf(if (initial.isBefore(today)) today else initial) }
-    val other = vm.plans.active(today)?.takeIf { it.planId != plan.id }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Start ${plan.name}") },
@@ -371,7 +388,6 @@ private fun StartPlanDialog(vm: AppViewModel, plan: Plan, initial: LocalDate, on
                 Text("Start date")
                 DateButton(start, { start = it }, allowed = { !it.isBefore(today) })
                 Text("Week 1 is the week containing this date.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                other?.let { Text("This ends ${it.planName}.", color = TargetColors.near) }
             }
         },
         confirmButton = { DialogButton("Start") { onStart(start) } },

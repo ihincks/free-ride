@@ -6,7 +6,8 @@
   runs as a free ride.
 - **RIDE-20** `[impl, unverified]` A ride can also be started from a training plan's scheduled day (PLAN-11).
   It rides the plan's copy of that day's workout and remembers which plan day it belongs to (HIST-1).
-  A free ride is called **Free ride** in the UI (it used to be "Just ride"), and is saved under that name.
+  A free ride is called **Just ride** in the UI (it was briefly called "Free ride"), and is saved
+  under that name. Rides already saved as "Free ride" keep that name.
 - **RIDE-2** `[impl, unverified]` During a ride the rider can pause, resume and stop, with small buttons at the top of
   the ride info. Stopping asks for confirmation, and so does the back button.
 - **RIDE-3** `[impl, unverified]` The screen **must** stay on for the whole ride.

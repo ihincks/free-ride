@@ -1,13 +1,7 @@
 package io.ride.trainer.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.text.style.TextOverflow
 import io.ride.trainer.data.weekText
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,10 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -50,128 +45,93 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
 import io.ride.trainer.ble.Link
+import io.ride.trainer.data.PlanDay
+import io.ride.trainer.data.PlanRun
+import io.ride.trainer.data.Segment
 import io.ride.trainer.data.Workout
 import io.ride.trainer.data.formatDuration
+import io.ride.trainer.ride.FREE_RIDE_NAME
+import java.time.LocalDate
 
-/** HOME-1: free ride, workouts, and the training plan, with the device statuses at the bottom (BIKE-15). */
+/**
+ * HOME-1: the training plan (HOME-3) and the workouts with Just ride first (HOME-4), scrolling, with the device statuses
+ * pinned at the bottom (BIKE-15).
+ */
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
     onFreeRide: () -> Unit,
-    onWorkouts: () -> Unit,
-    onPlanDay: (runId: String, date: String) -> Unit,
+    onRide: (workoutId: String) -> Unit,
+    onEdit: (workoutId: String) -> Unit,
+    onPlanDay: (runId: String, key: String) -> Unit,
+    /** PLAN-23: shows [AppViewModel.preview]. */
+    onPreview: () -> Unit,
     onPlans: () -> Unit,
+    onGenerate: () -> Unit,
+    onNewBlank: () -> Unit,
     onDevices: () -> Unit,
     onHeartRate: () -> Unit,
 ) {
     val workouts by vm.workouts.workouts.collectAsStateWithLifecycle()
+    val plans by vm.plans.plans.collectAsStateWithLifecycle()
     val runs by vm.plans.runs.collectAsStateWithLifecycle()
     val today = vm.today()
     val run = remember(runs, today) { vm.plans.active(today) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var confirmDelete by remember { mutableStateOf<Workout?>(null) }
 
     Scaffold { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = onFreeRide, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                    Text("Free ride", style = MaterialTheme.typography.titleMedium)
+                item {
+                    if (run != null) {
+                        ActivePlanSection(
+                            run = run,
+                            today = today,
+                            onTitle = onPlans,
+                            onRide = { day -> onPlanDay(run.id, day.key) },
+                            onPreview = { day ->
+                                vm.preview.value = AppViewModel.Preview(day.workout, run.id, day.key)
+                                onPreview()
+                            },
+                        )
+                    } else {
+                        NoPlanSection(hasPlans = plans.isNotEmpty(), onGenerate, onNewBlank, onPlans)
+                    }
                 }
-                ActionCard(
-                    title = "Workouts",
-                    line = "${workouts.size} saved · choose one to ride, or make your own",
-                    onClick = onWorkouts,
-                )
-                // HOME-1: the plan card follows the active plan. PLAN-25: today's first workout not done.
-                val todays = run?.daysOn(today).orEmpty()
-                val todayDay = todays.firstOrNull { !it.done }
-                val next = run?.next(today)
-                when {
-                    run != null && todayDay != null -> ActionCard(
-                        title = "Today: ${todayDay.workout.name} · ${workoutLength(todayDay.workout)}",
-                        line = run.weekText(todayDay.week),
-                        onClick = { onPlanDay(run.id, todayDay.key) },
-                        bar = { ZoneBar(todayDay.workout.segments) },
-                    )
-                    run != null -> ActionCard(
-                        title = if (todays.isNotEmpty()) "Done for today" else "Rest day",
-                        line = next?.let { "Next: ${weekdayName(it.localDate.dayOfWeek.value)} · ${it.workout.name} · ${workoutLength(it.workout)}" }
-                            ?: run.planName,
-                        onClick = onPlans,
-                    )
-                    else -> ActionCard(
-                        title = "Choose a training plan",
-                        line = "Weeks of workouts that build up gradually",
-                        onClick = onPlans,
+                // HOME-4: the workouts, to ride or manage.
+                item {
+                    Text("Start a one-off workout", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                }
+                // HOME-4: a free ride (RIDE-1), first in the list.
+                item {
+                    WorkoutCard(FREE_RIDE_NAME, "No set workout · ride as long as you like", segments = null, onRide = onFreeRide)
+                }
+                items(workouts, key = { it.id }) { p ->
+                    WorkoutRow(
+                        workout = p,
+                        onRide = { onRide(p.id) },
+                        onEdit = { onEdit(p.id) },
+                        onDuplicate = { vm.workouts.duplicate(p.id) },
+                        onDelete = { confirmDelete = p },
                     )
                 }
-                run?.let { Text(it.planName, color = muted, style = MaterialTheme.typography.bodySmall) }
+                item {
+                    Column {
+                        TextButton(onClick = { onEdit(Routes.NEW) }) { Text("New workout format") }
+                        TextButton(onClick = { vm.workouts.restoreDefaults() }) { Text("Restore starter workouts") }
+                    }
+                }
             }
             // BIKE-15: device statuses pinned to the bottom of the page.
             DeviceStatusRow(vm, onDevices, onHeartRate, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
         }
     }
-}
 
-/** HOME-1: a large tappable card with a title and one line under it. */
-@Composable
-private fun ActionCard(title: String, line: String, onClick: () -> Unit, bar: (@Composable () -> Unit)? = null) {
-    RideCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            bar?.invoke()
-        }
-    }
-}
-
-/** PROG-19: every workout, to ride or manage. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WorkoutsScreen(
-    vm: AppViewModel,
-    onRide: (String) -> Unit,
-    onEdit: (String) -> Unit,
-    onBack: () -> Unit,
-) {
-    val workouts by vm.workouts.workouts.collectAsStateWithLifecycle()
-    var confirmDelete by remember { mutableStateOf<Workout?>(null) }
-
-    Scaffold(
-        topBar = {
-            ForestHeader(skyline = 8.dp) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = { Text("Workouts") },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                    actions = { OutlinedButton(onClick = { onEdit(Routes.NEW) }) { Text("New workout") } },
-                )
-            }
-        },
-    ) { pad ->
-        LazyColumn(
-            modifier = Modifier.padding(pad),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(workouts, key = { it.id }) { p ->
-                WorkoutRow(
-                    workout = p,
-                    onRide = { onRide(p.id) },
-                    onEdit = { onEdit(p.id) },
-                    onDuplicate = { vm.workouts.duplicate(p.id) },
-                    onDelete = { confirmDelete = p },
-                )
-            }
-            item {
-                TextButton(onClick = { vm.workouts.restoreDefaults() }) { Text("Restore starter workouts") }
-            }
-        }
-    }
-
+    // PROG-8
     confirmDelete?.let { p ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
@@ -182,6 +142,72 @@ fun WorkoutsScreen(
             },
             dismissButton = { DialogButton("Cancel") { confirmDelete = null } },
         )
+    }
+}
+
+/** HOME-3: how many upcoming workouts Home lists. */
+private const val UPCOMING_ON_HOME = 3
+
+/** HOME-3: the active plan's name and week, and its next workouts. Today's rows can be ridden straight away. */
+@Composable
+private fun ActivePlanSection(
+    run: PlanRun,
+    today: LocalDate,
+    onTitle: () -> Unit,
+    onRide: (PlanDay) -> Unit,
+    onPreview: (PlanDay) -> Unit,
+) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val upcoming = run.upcoming(today, UPCOMING_ON_HOME)
+    val todays = run.daysOn(today)
+    RideCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().clickable(onClick = onTitle)) {
+                Text(
+                    run.planName,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Palette.accentBright,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                run.weekOf(today)?.let { Text(run.weekText(it), style = MaterialTheme.typography.bodyMedium, color = muted) }
+            }
+            HorizontalDivider(color = Palette.line, modifier = Modifier.padding(vertical = 6.dp))
+            if (todays.isNotEmpty() && todays.all { it.done }) {
+                Text("Done for today", style = MaterialTheme.typography.titleSmall)
+            }
+            if (upcoming.isEmpty()) {
+                Text("No workouts left in this plan", color = muted)
+            }
+            upcoming.forEach { day ->
+                val isToday = day.localDate == today
+                PlanDayRow(
+                    whenText = if (isToday) "Today" else shortDate(day.localDate),
+                    workout = day.workout,
+                    state = null,
+                    onRide = if (isToday) ({ onRide(day) }) else null,
+                    onClick = { onPreview(day) },
+                )
+            }
+        }
+    }
+}
+
+/** HOME-3: with no active plan, ways to start one. */
+@Composable
+private fun NoPlanSection(hasPlans: Boolean, onGenerate: () -> Unit, onNewBlank: () -> Unit, onPlans: () -> Unit) {
+    RideCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Start a new training plan", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "A training plan schedules workouts over several weeks, building up gradually with easier weeks to recover.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onGenerate, modifier = Modifier.fillMaxWidth()) { Text("Make a plan for me") }
+            OutlinedButton(onClick = onNewBlank, modifier = Modifier.fillMaxWidth()) { Text("Start from scratch") }
+            if (hasPlans) TextButton(onClick = onPlans) { Text("Choose a saved plan") }
+        }
     }
 }
 
@@ -260,26 +286,41 @@ private fun WorkoutRow(
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    WorkoutCard(
+        name = workout.name,
+        line = "${formatDuration(workout.totalSec)} · ${workout.segments.size} segments",
+        segments = workout.segments,
+        onRide = onRide,
+    ) {
+        TextButton(onClick = onEdit) { Text("Edit") }
+        Box {
+            TextButton(onClick = { menu = true }) { Text("⋮") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; onDuplicate() })
+                DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
+            }
+        }
+    }
+}
+
+/** HOME-4: one ridable row: name, a line under it, the zone bar if it has [segments], any [actions], and Ride. */
+@Composable
+private fun WorkoutCard(
+    name: String,
+    line: String,
+    segments: List<Segment>?,
+    onRide: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     RideCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onRide)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(workout.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "${formatDuration(workout.totalSec)} · ${workout.segments.size} segments",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // PROG-19, LOOK-14: the workout's shape by zone.
-                ZoneBar(workout.segments, Modifier.padding(top = 6.dp))
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // HOME-4, LOOK-14: the workout's shape by zone.
+                segments?.let { ZoneBar(it, Modifier.padding(top = 6.dp)) }
             }
-            TextButton(onClick = onEdit) { Text("Edit") }
-            Box {
-                TextButton(onClick = { menu = true }) { Text("⋮") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; onDuplicate() })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete() })
-                }
-            }
+            actions()
             Button(onClick = onRide) { Text("Ride") }
         }
     }

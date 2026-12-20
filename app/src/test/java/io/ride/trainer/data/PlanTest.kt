@@ -42,6 +42,18 @@ class PlanTest {
         assertEquals(run.days[1], run.next(today))
     }
 
+    @Test // HOME-3
+    fun upcomingListsTheNextWorkoutsNotDone_skippingMissedAndDone() {
+        val three = startRun(plan.copy(weeks = plan.weeks + plan.weeks), d("2027-01-04"))
+        // Mon 4 A, Wed 6 B, Mon 11 A, Mon 18 A, Wed 20 B, Mon 25 A
+        val today = d("2027-01-06")
+        assertEquals(listOf("2027-01-06", "2027-01-11", "2027-01-18"), three.upcoming(today, 3).map { it.date })
+        val doneToday = three.withRide("2027-01-06", "r1", 600)!!
+        assertEquals(listOf("2027-01-11", "2027-01-18", "2027-01-20"), doneToday.upcoming(today, 3).map { it.date })
+        assertEquals(listOf("2027-01-25"), three.upcoming(d("2027-01-21"), 3).map { it.date })
+        assertTrue(three.upcoming(d("2027-01-26"), 3).isEmpty())
+    }
+
     @Test // PLAN-5
     fun aRideCounts_onlyIfAtLeastHalfTheWorkout() {
         assertNull(run.withRide("2027-01-06", "r1", 299))

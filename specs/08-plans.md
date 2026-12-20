@@ -13,8 +13,8 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   Each week has an optional label (e.g. "Building", "Easier week") and, for each weekday Monday to Sunday,
   either a workout or nothing (a rest day). A plan has at least one week.
 - **PLAN-2** `[impl, unverified]` A plan holds its own copies of its workouts (PROG-1), with their own ids. Editing or
-  deleting a workout in the Workouts screen doesn't change any plan, and editing a plan's workout doesn't
-  change the Workouts screen.
+  deleting a workout from Home's workouts (HOME-4) doesn't change any plan, and editing a plan's workout doesn't
+  change the workouts on Home.
 - **PLAN-3** `[impl, unverified]` A plan made by the generator also keeps the answers it was made from (PLAN-14),
   so its detail screen can show them and it can be made again with changes.
 
@@ -22,8 +22,11 @@ The training ideas behind the generator are noted in *Background* at the end, fo
 
 - **PLAN-4** `[impl, unverified]` At most one plan is **active**. Starting a plan asks for a start date (default today).
   Week 1 is the calendar week (Monday to Sunday) containing the start date; days in week 1 before the start
-  date are skipped, not missed. Starting a plan while another is active asks for confirmation, then ends the
-  other one (PLAN-8).
+  date are skipped, not missed. Starting a plan while another is active ("Start this plan", or "Save and start"
+  for a generated plan) first asks for confirmation in its own dialog, before the start date: "End <other
+  plan>?", saying only one plan can be active and that the other plan's upcoming workouts come off the calendar
+  while past days stay. **End it and continue** goes on to the start date, and starting then ends the other plan
+  (PLAN-8); **Cancel** changes nothing.
 - **PLAN-5** `[impl, unverified]` Each scheduled day of the active plan is in one of these states:
   - **done**: a ride started from that day (RIDE-20) was saved, with at least half the workout's duration ridden
   - **today**: it's today and not done
@@ -32,7 +35,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
 
   A ride started from a scheduled day that's shorter than half the workout leaves the day as it was;
   the ride is still saved to history. Deleting a ride from history (HIST-9) undoes the day's done state if
-  it was the only ride counting for it. Free rides and rides from the Workouts screen never count toward a plan.
+  it was the only ride counting for it. Free rides and rides from Home's workouts (HOME-4) never count toward a plan.
 - **PLAN-6** `[impl, unverified]` Missed days stay missed. The plan doesn't move later. A missed day can still be ridden
   from the calendar (HIST-19) or the plan screen, and becomes done.
   The rider can move a missed day to later in its week (PLAN-24); the rest of the plan still doesn't move.
@@ -40,7 +43,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   done days keep their link to their ride.
 - **PLAN-8** `[impl, unverified]` **End plan**, after confirmation, makes the plan inactive. Its upcoming days disappear
   from the calendar. Its past days, done or missed, stay on the calendar as a record.
-- **PLAN-9** `[impl, unverified]` After the last day of its last week, a plan is **finished**. The Plans tab says so,
+- **PLAN-9** `[impl, unverified]` After the last day of its last week, a plan is **finished**. The Plan tab says so,
   with how many of its workouts were done, and offers to choose or make the next plan. A finished plan's days
   stay on the calendar like an ended plan's.
 
@@ -55,12 +58,12 @@ The training ideas behind the generator are noted in *Background* at the end, fo
 
 ## Screens
 
-- **PLAN-11** `[impl, unverified]` The **Plans** tab (HOME-2) shows:
+- **PLAN-11** `[impl, unverified]` The **Plan** tab (HOME-2; called Plans until 2026-12-20) shows:
   - with an active plan, a card at the top: the plan's name, "Week 3 of 8" and the week's label, the week's
     days as a row of seven marks (done, missed, today, upcoming, rest: LOOK-15), and the next workout not done
     with its day, length and zone bar, and a **Start** button. Below it, **View plan** and **End plan**.
-  - a **Your plans** list: each plan's name, number of weeks, workouts per week, and hours per week (the
-    average over its weeks). Tapping one opens its detail screen.
+  - a **Saved plans** list (called Your plans until 2026-12-20): each plan's name, number of weeks, workouts per
+    week, and hours per week (the average over its weeks). Tapping one opens its detail screen.
   - **New plan**, which offers **Make a plan for me** (the generator, PLAN-14) or **Start from scratch** (the
     editor with one empty week).
   With no plans at all, it explains what a plan is in one sentence above New plan.
@@ -72,13 +75,13 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   opens the generator with its answers filled in.
 - **PLAN-13** `[impl, unverified]` The **plan editor** edits the name, description and weeks. Weeks can be added (as a copy
   of the last week), duplicated, deleted, moved and relabelled. Tapping a weekday sets it to:
-  a copy of a workout from the Workouts screen, a new workout (in the workout editor), or a rest day.
+  a copy of one of the saved workouts (HOME-4), a new workout (in the workout editor), or a rest day.
   Tapping a day with a workout can also edit that copy in the workout editor. Save needs a non-blank name and
   at least one workout. Leaving with unsaved changes asks, as PROG-13.
 
 - **PLAN-23** `[impl, unverified]` Tapping a scheduled day's workout opens a **workout preview**, so it can be seen in advance.
   This works from a plan's detail screen (PLAN-12, including a generated plan not yet saved), the active plan card
-  (PLAN-11) and a calendar day (HIST-19). The preview shows:
+  (PLAN-11), Home's plan section (HOME-3) and a calendar day (HIST-19). The preview shows:
   - the workout's name, length, and when it's scheduled ("Thu 7 Jan · Week 3 of 8 · Building") if it's a day of
     the active plan
   - its terrain (RIDE-17, RIDE-23), drawn as before a ride, with no position marker
@@ -102,7 +105,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   - the plan detail screen (PLAN-12) and a selected calendar day (HIST-19) list each, in the order they were planned
   - the active plan card's week marks (PLAN-11) and the calendar marks (HIST-18) show the date's state as its first
     workout not done, or done if all are done. The calendar ring is the hardest zone among the workouts not done.
-  - Home (HOME-1) shows the first of today's workouts not done as "Today: …", and "Done for today" once all are done.
+  - Home (HOME-3) lists each of today's workouts not done as its own "Today" row, and "Done for today" once all are done.
 - **PLAN-26** `[impl]` A moved day says where it came from, e.g. "Moved from Thu", on the plan detail screen,
   a selected calendar day and the workout preview. On the plan detail screen it's listed in its week at its new date.
 - **PLAN-27** `[impl]` Editing the active plan (PLAN-7) puts moved days that aren't done back on the days the edited
@@ -189,7 +192,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   - "Get fitter · 8 weeks": Tue, Thu, Sat, Sun, 4 hours
   - "Ease back in · 4 weeks": Tue, Thu, Sat, 2 hours
 
-  "Restore starter plans" on the Plans tab adds back any starter whose name is missing, as PROG-6.
+  "Restore starter plans" on the Plan tab adds back any starter whose name is missing, as PROG-6.
 
 ## Background (not shown in the app)
 
