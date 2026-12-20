@@ -44,7 +44,7 @@ class RideCalendarTest {
         RideRecord(
             id = id,
             startedAt = LocalDateTime.of(y, m, d, h, 0).atZone(zone).toInstant().toEpochMilli(),
-            summary = RideSummary(programName = "P", durationSec = 600),
+            summary = RideSummary(workoutName = "P", durationSec = 600),
         )
 
     @Test // HIST-12, HIST-13

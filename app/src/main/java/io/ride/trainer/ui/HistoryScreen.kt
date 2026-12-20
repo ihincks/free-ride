@@ -106,7 +106,7 @@ internal fun RideRow(r: RideRecord, onClick: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(formatRideDate(r.startedAt), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(s.programName, style = MaterialTheme.typography.titleMedium)
+            Text(s.workoutName, style = MaterialTheme.typography.titleMedium)
             Text(stats, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -134,7 +134,7 @@ fun HistoryDetailScreen(vm: AppViewModel, rideId: String, onBack: () -> Unit) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = { Text(record?.summary?.programName ?: "Ride") },
+                    title = { Text(record?.summary?.workoutName ?: "Ride") },
                     navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                     actions = { if (record != null) TextButton(onClick = { confirmDelete = true }) { Text("Delete") } },
                 )
@@ -152,7 +152,7 @@ fun HistoryDetailScreen(vm: AppViewModel, rideId: String, onBack: () -> Unit) {
             charts = { m ->
                 if (t != null) {
                     val samples = remember(t) { t.samples() }
-                    RideCharts(t.segments, samples, timeAxisEndSec(t.segments, record.summary.durationSec), null, null, m)
+                    RideCharts(t.segments, samples, timeAxisEndSec(t.segments, record.summary.durationSec), null, null, record.summary.zoneMaxHr, m)
                 } else {
                     Box(m, contentAlignment = Alignment.Center) {
                         // HIST-4

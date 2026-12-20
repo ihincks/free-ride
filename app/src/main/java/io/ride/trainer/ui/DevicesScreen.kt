@@ -31,6 +31,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import io.ride.trainer.data.Zones
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -110,7 +118,68 @@ private fun HeartRatePanel(vm: AppViewModel, header: @Composable () -> Unit) {
             "while you scan. A chest strap just needs to be worn. Devices that advertise heart rate are listed first.",
         likelyTag = "heart rate",
         header = header,
+        extra = { ZonesCard(vm) },
     )
+}
+
+/** HR-8, HR-9, HR-10: the rider's max heart rate and the zones it gives. */
+@Composable
+private fun ZonesCard(vm: AppViewModel) {
+    val maxHr by vm.settings.maxHr.collectAsStateWithLifecycle()
+    var text by remember(maxHr) { mutableStateOf(maxHr?.toString() ?: "") }
+    val suggestion by produceState<Int?>(null) { value = vm.suggestedMaxHr() }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val typed = text.toIntOrNull()
+    val invalid = text.isNotEmpty() && (typed == null || !Zones.isValidMaxHr(typed))
+
+    RideCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Your max heart rate", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { v ->
+                        if (v.length <= 3 && v.all(Char::isDigit)) {
+                            text = v
+                            // Saved as soon as it's a sensible value; blank clears it.
+                            val n = v.toIntOrNull()
+                            if (v.isEmpty()) vm.settings.setMaxHr(null) else if (n != null && Zones.isValidMaxHr(n)) vm.settings.setMaxHr(n)
+                        }
+                    },
+                    label = { Text("bpm") },
+                    singleLine = true,
+                    isError = invalid,
+                    supportingText = if (invalid) ({ Text("Between ${Zones.MIN_MAX_HR} and ${Zones.MAX_MAX_HR}") }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(120.dp),
+                )
+                suggestion?.takeIf { it != maxHr && Zones.isValidMaxHr(it) }?.let { s ->
+                    Column(Modifier.weight(1f)) {
+                        Text("Highest in your rides: $s bpm", style = MaterialTheme.typography.bodyMedium, color = muted)
+                        TextButton(onClick = { vm.settings.setMaxHr(s) }) { Text("Use $s") }
+                    }
+                }
+            }
+            val m = maxHr
+            if (m == null) {
+                Text(
+                    "Effort zones need your max heart rate. If you don't know it, a recent all-out effort is a good start." +
+                        if (suggestion != null) " Your rides' highest is a starting point; your true max is probably higher." else "",
+                    color = muted,
+                )
+            } else {
+                Zones.all.forEach { z ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ZoneDot(z)
+                        Spacer(Modifier.width(8.dp))
+                        Text(Zones.label(z), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(110.dp))
+                        Text(Zones.rangeText(z, m), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(96.dp))
+                        Text(Zones.feel(z), style = MaterialTheme.typography.bodySmall, color = muted)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Connection card, diagnostics (BIKE-13, HR-7) and scan list, shared by the bike and the heart-rate sensor. */
@@ -122,6 +191,8 @@ private fun DeviceList(
     hint: String,
     likelyTag: String,
     header: @Composable () -> Unit,
+    /** Shown under the connection card, e.g. the heart-rate zones (HR-8). */
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val status by link.status.collectAsStateWithLifecycle()
     val found by link.scanResults.collectAsStateWithLifecycle()
@@ -167,6 +238,8 @@ private fun DeviceList(
                 }
             }
         }
+
+        extra?.let { item { it() } }
 
         if (status.services.isNotEmpty() || status.raw.isNotEmpty()) {
             item {

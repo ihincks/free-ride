@@ -1,6 +1,6 @@
 package io.ride.trainer.ride
 
-import io.ride.trainer.data.Program
+import io.ride.trainer.data.Workout
 import io.ride.trainer.data.Segment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,7 +29,7 @@ class RideSessionTest {
         clock = { now },
         wallClock = { 1_765_000_000_000L },
     )
-    private val program = Program(
+    private val workout = Workout(
         id = "p1", name = "Two",
         segments = listOf(Segment(durationSec = 60), Segment(durationSec = 60)),
     )
@@ -42,7 +42,7 @@ class RideSessionTest {
 
     @Test // RIDE-19
     fun samplesFollowProgramTime_acrossSegments() {
-        session.start(program)
+        session.start(workout)
         rideFor(10_000)
         rideFor(49_900)
         rideFor(200)
@@ -53,13 +53,13 @@ class RideSessionTest {
 
     @Test // HIST-1
     fun finishedRideIsSaved_withSamplesAndSegments() {
-        session.start(program)
+        session.start(workout)
         rideFor(5_000)
         rideFor(1_000)
         session.stop()
         val (record, track) = saved!!
-        assertEquals("p1", record.programId)
-        assertEquals("Two", record.summary.programName)
+        assertEquals("p1", record.workoutId)
+        assertEquals("Two", record.summary.workoutName)
         assertEquals(6, record.summary.durationSec)
         assertEquals(1_765_000_000_000L, record.startedAt)
         assertEquals(150, record.summary.avgPower)

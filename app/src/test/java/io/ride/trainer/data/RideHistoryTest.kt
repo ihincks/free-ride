@@ -18,7 +18,7 @@ class RideHistoryTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private fun record(id: String, at: Long, sec: Int = 600) =
-        RideRecord(id = id, startedAt = at, summary = RideSummary(programName = "P", durationSec = sec, avgPower = 140))
+        RideRecord(id = id, startedAt = at, summary = RideSummary(workoutName = "P", durationSec = sec, avgPower = 140))
 
     private val track = RideTrack.of(listOf(Segment(durationSec = 60)), listOf(RideSample(0, 100, 80, 20, 120)))
 
@@ -51,6 +51,21 @@ class RideHistoryTest {
                "summary":{"programName":"P","durationSec":60,"new":"x"}}]}"""
         )
         assertEquals("a", RideHistory(tmp.root).rides.value.single().id)
+    }
+
+    @Test // PROG-17, HIST-3
+    fun storedFieldNamesAreUnchanged_soOldHistoryStillReads() {
+        File(tmp.root, "history.json").writeText(
+            """{"version":1,"rides":[{"id":"a","startedAt":5,"programId":"w1",
+               "summary":{"programName":"Tempo","durationSec":60}}]}"""
+        )
+        val r = RideHistory(tmp.root).rides.value.single()
+        assertEquals("w1", r.workoutId)
+        assertEquals("Tempo", r.summary.workoutName)
+        RideHistory(tmp.root).add(record("b", 9), track)
+        val text = File(tmp.root, "history.json").readText()
+        assertTrue(text.contains("\"programName\""))
+        assertFalse(text.contains("workoutName"))
     }
 
     @Test // HIST-4

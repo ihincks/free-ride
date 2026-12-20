@@ -51,7 +51,7 @@ The Bowflex C6 is reached over Bluetooth Low Energy. Its exact services haven't 
 
 ## Screens
 
-- **BIKE-14** `[impl, unverified]` The bike and the heart-rate sensor are managed on the **Devices** tab (HIST-14),
+- **BIKE-14** `[impl, unverified]` The bike and the heart-rate sensor are managed on the **Devices** tab (HOME-2),
   which replaces the separate Bike and Heart rate screens. A Bike / Heart rate toggle at its top picks which
   device's panel is shown: connection state and buttons, diagnostics and scan list. Switching panels, or leaving
   the Devices tab, stops any scan in progress.

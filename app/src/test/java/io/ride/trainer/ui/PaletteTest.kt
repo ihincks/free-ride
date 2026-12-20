@@ -37,6 +37,13 @@ class PaletteTest {
         assertContrast(Palette.onAccent, Palette.tonal, 3f, "on-accent on tonal")
     }
 
+    @Test // LOOK-14
+    fun zoneColorsStandOutOnCards() {
+        assertEquals(5, ZoneColors.all.size)
+        ZoneColors.all.forEach { assertContrast(it, Palette.card, 3f, "zone $it on card") }
+        assertEquals(Palette.line, ZoneColors.of(null))
+    }
+
     @Test // LOOK-4
     fun stateColorsDifferFromAccent() {
         listOf(TargetColors.good, TargetColors.near, TargetColors.off).forEach { assertNotEquals(Palette.accent, it) }

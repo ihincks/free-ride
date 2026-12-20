@@ -1,6 +1,8 @@
 package io.ride.trainer.ride
 
 import io.ride.trainer.data.Segment
+import io.ride.trainer.data.Zones
+import kotlinx.serialization.SerialName
 import io.ride.trainer.data.formatDuration
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
@@ -21,7 +23,8 @@ data class RideSample(
 
 @Serializable
 data class RideSummary(
-    val programName: String,
+    /** Stored as "programName", its name before workouts were renamed (PROG-17). */
+    @SerialName("programName") val workoutName: String,
     val durationSec: Int,
     val avgPower: Int? = null,
     val maxPower: Int? = null,
@@ -29,6 +32,13 @@ data class RideSummary(
     val avgHeartRate: Int? = null,
     val maxHeartRate: Int? = null,
     val kcal: Int? = null,
+    /** RIDE-22, HIST-15: seconds in zones 1 to 5, if there was heart rate and a max heart rate was set. */
+    val zoneSec: List<Int>? = null,
+    /** The max heart rate [zoneSec] was worked out from (HR-11). */
+    val zoneMaxHr: Int? = null,
+    /** RIDE-22: seconds in segments with a zone target, and how many of those were in the target zone. */
+    val zoneTargetedSec: Int? = null,
+    val inTargetZoneSec: Int? = null,
 )
 
 /** A saved ride's entry in the history index (HIST-3). */
@@ -37,7 +47,8 @@ data class RideRecord(
     val id: String,
     /** Wall-clock start, epoch milliseconds. */
     val startedAt: Long,
-    val programId: String? = null,
+    /** Stored as "programId" (PROG-17). */
+    @SerialName("programId") val workoutId: String? = null,
     val summary: RideSummary,
 )
 
@@ -71,15 +82,25 @@ data class RideTrack(
     }
 }
 
-/** RIDE-12: averages and maxima over the per-second samples. */
-fun summarize(programName: String, durationSec: Int, samples: List<RideSample>, kcal: Int?): RideSummary {
+/**
+ * RIDE-12: averages and maxima over the per-second samples. With a [maxHr], also time in each zone and
+ * in the target zone (RIDE-22).
+ */
+fun summarize(
+    workoutName: String,
+    durationSec: Int,
+    samples: List<RideSample>,
+    kcal: Int?,
+    segments: List<Segment> = emptyList(),
+    maxHr: Int? = null,
+): RideSummary {
     fun avg(v: List<Int>) = if (v.isEmpty()) null else (v.sum().toDouble() / v.size).roundToInt()
     val power = samples.mapNotNull { it.powerW }
     // Only average cadence while pedaling, so coasting doesn't drag it down.
     val cadence = samples.mapNotNull { it.cadenceRpm?.takeIf { c -> c > 0 } }
     val hr = samples.mapNotNull { it.heartRate }
     return RideSummary(
-        programName = programName,
+        workoutName = workoutName,
         durationSec = durationSec,
         avgPower = avg(power),
         maxPower = power.maxOrNull(),
@@ -87,7 +108,54 @@ fun summarize(programName: String, durationSec: Int, samples: List<RideSample>, 
         avgHeartRate = avg(hr),
         maxHeartRate = hr.maxOrNull(),
         kcal = kcal,
+    ).withZones(segments, samples, maxHr)
+}
+
+/** RIDE-22: time in each zone, and in segments' target zones. Seconds with no heart rate count as neither. */
+private fun RideSummary.withZones(segments: List<Segment>, samples: List<RideSample>, maxHr: Int?): RideSummary {
+    if (maxHr == null || samples.none { it.heartRate != null }) return this
+    val zoneSec = IntArray(Zones.COUNT)
+    var targeted = 0
+    var inTarget = 0
+    val spans = spans(segments)
+    for (s in samples) {
+        val bpm = s.heartRate ?: continue
+        val zone = Zones.of(bpm, maxHr)
+        if (zone > 0) zoneSec[zone - 1]++
+        val target = segmentAt(spans, s.posSec)?.zone ?: continue
+        targeted++
+        if (zone == target) inTarget++
+    }
+    val hasTargets = segments.any { it.zone != null }
+    return copy(
+        zoneSec = zoneSec.toList(),
+        zoneMaxHr = maxHr,
+        zoneTargetedSec = targeted.takeIf { hasTargets },
+        inTargetZoneSec = inTarget.takeIf { hasTargets },
     )
+}
+
+/** The segment whose stretch of the time axis contains [posSec]. */
+fun segmentAt(spans: List<Span>, posSec: Int): Segment? =
+    spans.firstOrNull { posSec >= it.startSec && posSec < it.endSec }?.segment ?: spans.lastOrNull()?.takeIf { posSec >= it.endSec }?.segment
+
+/** RIDE-9, RIDE-21: how close a live value is to its target. */
+enum class Closeness { Good, Near, Off }
+
+/** RIDE-21: "✓" within the zone, "▲" below it, "▼" above it, and how close. */
+data class ZoneCheck(val arrow: String, val closeness: Closeness)
+
+/** RIDE-21: compares [bpm] with [zone]'s range. Null with no reading or no max heart rate. */
+fun zoneCheck(bpm: Int?, zone: Int, maxHr: Int?): ZoneCheck? {
+    if (bpm == null || maxHr == null) return null
+    val r = Zones.range(zone, maxHr)
+    val top = if (zone == Zones.COUNT) Int.MAX_VALUE else r.last
+    val (arrow, off) = when {
+        bpm < r.first -> "▲" to r.first - bpm
+        bpm > top -> "▼" to bpm - top
+        else -> return ZoneCheck("✓", Closeness.Good)
+    }
+    return ZoneCheck(arrow, if (off <= 5) Closeness.Near else Closeness.Off)
 }
 
 /** Free rides show at least this much of the time axis (RIDE-19). */
@@ -159,14 +227,30 @@ fun slope(resistance: Int?): Int {
     }
 }
 
+/** RIDE-23: slope for a zone, used when a segment has a zone but no resistance target. */
+fun zoneSlope(zone: Int): Int = when (zone) {
+    1 -> -4
+    2 -> 0
+    3 -> 5
+    4 -> 10
+    else -> 16
+}
+
+/** RIDE-17, RIDE-23: a segment's slope, from its target resistance, else its zone, else flat. */
+fun segmentSlope(s: Segment): Int = when {
+    s.targetResistance != null -> slope(s.targetResistance)
+    s.zone != null -> zoneSlope(s.zone)
+    else -> 0
+}
+
 /**
- * RIDE-17: terrain from segment target resistance, as (seconds, height) corners of a piecewise-linear
+ * RIDE-17: terrain from segment targets (RIDE-23), as (seconds, height) corners of a piecewise-linear
  * line. Height is the running total of slope × seconds.
  */
-fun programTerrain(spans: List<Span>): List<Pair<Int, Float>> {
+fun workoutTerrain(spans: List<Span>): List<Pair<Int, Float>> {
     var height = 0f
     return listOf(0 to 0f) + spans.map { s ->
-        height += slope(s.segment.targetResistance) * (s.endSec - s.startSec).toFloat()
+        height += segmentSlope(s.segment) * (s.endSec - s.startSec).toFloat()
         s.endSec to height
     }
 }

@@ -53,27 +53,32 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
 import io.ride.trainer.data.Segment
+import io.ride.trainer.data.Zones
 import io.ride.trainer.data.formatDuration
+import io.ride.trainer.ride.Closeness
+import io.ride.trainer.ride.FREE_RIDE_NAME
 import io.ride.trainer.ride.LiveMetrics
 import io.ride.trainer.ride.RideRecord
 import io.ride.trainer.ride.RideState
 import io.ride.trainer.ride.RideStatus
 import io.ride.trainer.ride.shortDuration
 import io.ride.trainer.ride.timeAxisEndSec
+import io.ride.trainer.ride.zoneCheck
 import kotlin.math.abs
 
 @Composable
-fun RideScreen(vm: AppViewModel, programId: String, onExit: () -> Unit) {
+fun RideScreen(vm: AppViewModel, workoutId: String, onExit: () -> Unit) {
     val state by vm.session.state.collectAsStateWithLifecycle()
     val summary by vm.session.summary.collectAsStateWithLifecycle()
     val samples by vm.session.samples.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
+    val maxHr by vm.settings.maxHr.collectAsStateWithLifecycle()
     var confirmStop by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
-    LaunchedEffect(programId) {
+    LaunchedEffect(workoutId) {
         if (vm.session.state.value.status == RideStatus.Idle) {
-            vm.session.start(if (programId == Routes.JUST_RIDE) null else vm.programs.get(programId))
+            vm.session.start(if (workoutId == Routes.FREE_RIDE) null else vm.workouts.get(workoutId))
         }
     }
 
@@ -101,7 +106,7 @@ fun RideScreen(vm: AppViewModel, programId: String, onExit: () -> Unit) {
     val done = { vm.session.dismissSummary(); onExit() }
     BackHandler { if (state.status == RideStatus.Finished) done() else confirmStop = true }
 
-    val segments = state.program?.segments.orEmpty()
+    val segments = state.workout?.segments.orEmpty()
     val endSec = timeAxisEndSec(segments, (state.totalElapsedMs / 1000).toInt())
     val finished = summary
     val liveContext = LiveContext(state.segment, live.heartRateSource)
@@ -124,13 +129,13 @@ fun RideScreen(vm: AppViewModel, programId: String, onExit: () -> Unit) {
                     SummaryStats(finished, "Ride complete", m)
                 } else {
                     LiveInfo(
-                        state, live, m,
+                        state, live, maxHr, m,
                         onPauseResume = { if (state.status == RideStatus.Paused) vm.session.resume() else vm.session.pause() },
                         onStop = { confirmStop = true },
                     )
                 }
             },
-            charts = { m -> RideCharts(segments, samples, endSec, { state.positionMs / 1000f }, liveContext, m) },
+            charts = { m -> RideCharts(segments, samples, endSec, { state.positionMs / 1000f }, liveContext, maxHr, m) },
             controls = {
                 if (finished != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -178,7 +183,14 @@ private fun SmallButton(text: String, onClick: () -> Unit, primary: Boolean) {
 
 /** RIDE-7: the current segment, prominently. Live values are on the charts (RIDE-8). */
 @Composable
-private fun LiveInfo(state: RideState, live: LiveMetrics, modifier: Modifier, onPauseResume: () -> Unit, onStop: () -> Unit) {
+private fun LiveInfo(
+    state: RideState,
+    live: LiveMetrics,
+    maxHr: Int?,
+    modifier: Modifier,
+    onPauseResume: () -> Unit,
+    onStop: () -> Unit,
+) {
     val seg = state.segment
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val palette = chartPalette()
@@ -187,8 +199,8 @@ private fun LiveInfo(state: RideState, live: LiveMetrics, modifier: Modifier, on
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 listOfNotNull(
-                    state.program?.name ?: "Just ride",
-                    state.program?.let { "segment ${state.segmentIndex + 1}/${it.segments.size}" },
+                    state.workout?.name ?: FREE_RIDE_NAME,
+                    state.workout?.let { "segment ${state.segmentIndex + 1}/${it.segments.size}" },
                     if (state.status == RideStatus.Paused) "paused" else null,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.titleSmall, color = muted,
@@ -217,14 +229,20 @@ private fun LiveInfo(state: RideState, live: LiveMetrics, modifier: Modifier, on
             seg.targetCadence?.let { Target("Cadence", "$it rpm", palette.cadence, direction(live.cadenceRpm, it, 5.0, 10.0), live.cadenceRpm) },
             seg.targetPower?.let { Target("Power", "$it W", palette.power, null, null) },
         )
-        Row(Modifier.weight(0.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (targets.isEmpty()) {
-                Text("No targets", style = MaterialTheme.typography.titleMedium, color = muted)
+        // RIDE-21: a zone is the main target; resistance and cadence become hints below it.
+        seg.zone?.let { zone ->
+            ZoneReadout(zone, maxHr, live.heartRate, settling = state.zoneSettling, Modifier.weight(0.9f).fillMaxWidth())
+        }
+        if (targets.isNotEmpty() || seg.zone == null) {
+            Row(Modifier.weight(if (seg.zone != null) 0.6f else 0.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (targets.isEmpty()) {
+                    Text("No targets", style = MaterialTheme.typography.titleMedium, color = muted)
+                }
+                targets.forEach { TargetReadout(it, Modifier.weight(1f), hint = seg.zone != null) }
             }
-            targets.forEach { TargetReadout(it, Modifier.weight(1f)) }
         }
         Text(
-            "Elapsed $elapsed · ${formatDuration(state.programRemainingSec)} left",
+            "Elapsed $elapsed · ${formatDuration(state.workoutRemainingSec)} left",
             style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         state.nextSegment?.let { NextUp(it) }
@@ -260,14 +278,54 @@ private fun direction(actual: Int?, target: Int, good: Double, near: Double): Pa
     return arrow to color
 }
 
-/** A target, large, with a dot in its chart color, then an arrow saying which way to go and the live value (RIDE-7). */
+/**
+ * RIDE-21: the segment's zone, large in its colour, with an arrow comparing live heart rate with the zone's
+ * range, then the range and how the zone feels. No range or arrow without a max heart rate.
+ */
 @Composable
-private fun TargetReadout(t: Target, modifier: Modifier) {
+private fun ZoneReadout(zone: Int, maxHr: Int?, bpm: Int?, settling: Boolean, modifier: Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val check = if (settling) null else zoneCheck(bpm, zone, maxHr)
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ZoneDot(zone, Modifier.size(8.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Target effort", style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1)
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FitText("Zone ${Zones.label(zone)}", Modifier.weight(1.5f, fill = false).fillMaxHeight(), color = ZoneColors.of(zone), maxSize = 40.sp)
+            check?.let { c ->
+                Spacer(Modifier.width(6.dp))
+                FitText(
+                    listOfNotNull(c.arrow, bpm?.toString()).joinToString(" "),
+                    Modifier.weight(1f, fill = false).fillMaxHeight(0.7f), color = closenessColor(c.closeness), maxSize = 32.sp,
+                )
+            }
+        }
+        Text(
+            listOfNotNull(maxHr?.let { Zones.rangeText(zone, it) }, Zones.feel(zone)).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun closenessColor(c: Closeness) = when (c) {
+    Closeness.Good -> TargetColors.good
+    Closeness.Near -> TargetColors.near
+    Closeness.Off -> TargetColors.off
+}
+
+/**
+ * A target, large, with a dot in its chart color, then an arrow saying which way to go and the live value (RIDE-7).
+ * With a zone target, resistance and cadence are labelled as hints (RIDE-21).
+ */
+@Composable
+private fun TargetReadout(t: Target, modifier: Modifier, hint: Boolean = false) {
     Column(modifier.fillMaxHeight()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(8.dp)) { drawCircle(t.color) }
             Spacer(Modifier.width(6.dp))
-            Text("Target ${t.label.lowercase()}", style = MaterialTheme.typography.labelMedium,
+            Text(if (hint) "${t.label} hint" else "Target ${t.label.lowercase()}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -286,11 +344,6 @@ private fun TargetReadout(t: Target, modifier: Modifier) {
 
 @Composable
 private fun NextUp(next: Segment) {
-    val targets = listOfNotNull(
-        next.targetResistance?.let { "R$it" },
-        next.targetCadence?.let { "$it rpm" },
-        next.targetPower?.let { "$it W" },
-    ).joinToString(" · ")
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh, // LOOK-3: Raised
         shape = PanelShape,
@@ -300,9 +353,9 @@ private fun NextUp(next: Segment) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Next", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
+            next.zone?.let { ZoneDot(it); Spacer(Modifier.width(6.dp)) }
             Text(
-                listOf(next.name.ifBlank { "Segment" }, shortDuration(next.durationSec)).joinToString(" · ") +
-                    if (targets.isNotEmpty()) " · $targets" else "",
+                nextLine(next),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -310,6 +363,17 @@ private fun NextUp(next: Segment) {
         }
     }
 }
+
+/** RIDE-7, RIDE-21: e.g. "Recover · Very easy · 2 min · R25 · 85 rpm", or "Hard · 4 min". */
+internal fun nextLine(next: Segment): String = listOfNotNull(
+    next.name.ifBlank { null },
+    next.zone?.let { Zones.name(it) },
+    if (next.name.isBlank() && next.zone == null) "Segment" else null,
+    shortDuration(next.durationSec),
+    next.targetResistance?.let { "R$it" },
+    next.targetCadence?.let { "$it rpm" },
+    next.targetPower?.let { "$it W" },
+).distinct().joinToString(" · ")
 
 /** RIDE-12, HIST-8: the summary values as a grid of labelled numbers. Missing values are hidden. */
 @Composable
@@ -327,7 +391,7 @@ fun SummaryStats(record: RideRecord, title: String, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text(
-            "${s.programName} · ${formatRideDate(record.startedAt)}",
+            "${s.workoutName} · ${formatRideDate(record.startedAt)}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -342,6 +406,21 @@ fun SummaryStats(record: RideRecord, title: String, modifier: Modifier) {
             }
             // Keep rows a consistent height when there are few stats.
             repeat(4 - (stats.size + 1) / 2) { Spacer(Modifier.weight(1f)) }
+        }
+        // RIDE-22: time in each zone, and in the target zone.
+        s.zoneSec?.let { zs ->
+            Text(
+                listOfNotNull(
+                    "Time in each zone",
+                    if (s.inTargetZoneSec != null && s.zoneTargetedSec != null && s.zoneTargetedSec > 0)
+                        "In target zone: ${(s.inTargetZoneSec + 30) / 60} of ${(s.zoneTargetedSec + 30) / 60} min" else null,
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TimeInZones(zs, Modifier.fillMaxWidth())
         }
     }
 }

@@ -45,6 +45,14 @@ object TargetColors {
     val off = Color(0xFFFF5252)
 }
 
+/** LOOK-14: one colour per effort zone, cool to warm. */
+object ZoneColors {
+    val all = listOf(Color(0xFF8FA9B8), Color(0xFF5FB0A0), Color(0xFFD9C84A), Color(0xFFF08A3C), Color(0xFFE8505B))
+
+    /** [zone] 1–5's colour, or Line for no zone. */
+    fun of(zone: Int?): Color = zone?.let { all.getOrNull(it - 1) } ?: Palette.line
+}
+
 /**
  * LOOK-1, LOOK-3: the one, always-dark color scheme. Material components pick their colors from these
  * slots: Scaffold and Surface use background/surface; filled cards use surfaceContainerHighest and chart

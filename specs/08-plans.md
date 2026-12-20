@@ -1,0 +1,162 @@
+# Training plans
+
+A **training plan** is a schedule of workouts over several weeks. It builds the rider up gradually, with
+easier weeks for recovery, rather than repeating the same workouts. Plans can be made for the rider from a
+few questions (the generator), started from a starter plan, or built by hand.
+
+Words in the app stay plain (HR-9): "easier week", "ease off before the day", not "deload" or "taper".
+The training ideas behind the generator are noted in *Background* at the end, for the spec only.
+
+## Model
+
+- **PLAN-1** `[planned]` A plan has an id, a name, an optional description, and an ordered list of **weeks**.
+  Each week has an optional label (e.g. "Building", "Easier week") and, for each weekday Monday to Sunday,
+  either a workout or nothing (a rest day). A plan has at least one week.
+- **PLAN-2** `[planned]` A plan holds its own copies of its workouts (PROG-1), with their own ids. Editing or
+  deleting a workout in the Workouts screen doesn't change any plan, and editing a plan's workout doesn't
+  change the Workouts screen.
+- **PLAN-3** `[planned]` A plan made by the generator also keeps the answers it was made from (PLAN-14),
+  so its detail screen can show them and it can be made again with changes.
+
+## Active plan
+
+- **PLAN-4** `[planned]` At most one plan is **active**. Starting a plan asks for a start date (default today).
+  Week 1 is the calendar week (Monday to Sunday) containing the start date; days in week 1 before the start
+  date are skipped, not missed. Starting a plan while another is active asks for confirmation, then ends the
+  other one (PLAN-8).
+- **PLAN-5** `[planned]` Each scheduled day of the active plan is in one of these states:
+  - **done**: a ride started from that day (RIDE-20) was saved, with at least half the workout's duration ridden
+  - **today**: it's today and not done
+  - **upcoming**: in the future and not done
+  - **missed**: in the past and not done
+
+  A ride started from a scheduled day that's shorter than half the workout leaves the day as it was;
+  the ride is still saved to history. Deleting a ride from history (HIST-9) undoes the day's done state if
+  it was the only ride counting for it. Free rides and rides from the Workouts screen never count toward a plan.
+- **PLAN-6** `[planned]` Missed days stay missed. The plan doesn't move later. A missed day can still be ridden
+  from the calendar (HIST-19) or the plan screen, and becomes done.
+- **PLAN-7** `[planned]` An active plan can be edited (PLAN-12). Changes apply to every day not yet done;
+  done days keep their link to their ride.
+- **PLAN-8** `[planned]` **End plan**, after confirmation, makes the plan inactive. Its upcoming days disappear
+  from the calendar. Its past days, done or missed, stay on the calendar as a record.
+- **PLAN-9** `[planned]` After the last day of its last week, a plan is **finished**. The Plans tab says so,
+  with how many of its workouts were done, and offers to choose or make the next plan. A finished plan's days
+  stay on the calendar like an ended plan's.
+
+## Storage
+
+- **PLAN-10** `[planned]` Plans are stored in `plans.json` (`{ "version": 1, "plans": [...] }`), and the active
+  plan and the record of past plans (which plan, start date, end date, each day's state and ride ids) in
+  `plan-progress.json`. Both follow PROG-3, PROG-4 and PROG-5: unknown fields ignored, atomic writes, and a
+  `.broken.json` copy if unreadable. Ended and finished plans' records keep a copy of the days they scheduled,
+  so the calendar can still show them after the plan is edited or deleted.
+
+## Screens
+
+- **PLAN-11** `[planned]` The **Plans** tab (HOME-2) shows:
+  - with an active plan, a card at the top: the plan's name, "Week 3 of 8" and the week's label, the week's
+    days as a row of seven marks (done, missed, today, upcoming, rest: LOOK-15), and the next workout not done
+    with its day, length and zone bar, and a **Start** button. Below it, **View plan** and **End plan**.
+  - a **Your plans** list: each plan's name, number of weeks, workouts per week, and hours per week (the
+    average over its weeks). Tapping one opens its detail screen.
+  - **New plan**, which offers **Make a plan for me** (the generator, PLAN-14) or **Start from scratch** (the
+    editor with one empty week).
+  With no plans at all, it explains what a plan is in one sentence above New plan.
+- **PLAN-12** `[planned]` A plan's **detail screen** lists its weeks, each with its label, and under it each
+  scheduled day: weekday, workout name, length and zone bar. Each week shows its total riding time.
+  For the active plan, each day also shows its date and state (PLAN-5), and a day not yet done can be ridden
+  from here. Actions: **Start this plan** (or "Active" if it is), **Edit**, **Duplicate**, **Delete**
+  (with confirmation; deleting the active plan ends it first), and for generated plans **Make again**, which
+  opens the generator with its answers filled in.
+- **PLAN-13** `[planned]` The **plan editor** edits the name, description and weeks. Weeks can be added (as a copy
+  of the last week), duplicated, deleted, moved and relabelled. Tapping a weekday sets it to:
+  a copy of a workout from the Workouts screen, a new workout (in the workout editor), or a rest day.
+  Tapping a day with a workout can also edit that copy in the workout editor. Save needs a non-blank name and
+  at least one workout. Leaving with unsaved changes asks, as PROG-13.
+
+## Generator
+
+- **PLAN-14** `[planned]` **Make a plan for me** asks, on one screen:
+  - **Goal**, one of:
+    - **Build endurance**: ride longer comfortably
+    - **Get fitter**: get stronger and faster
+    - **Ease back in**: return after a break, or keep fitness up when busy
+    - **Get ready for a date**: build towards an event or trip
+  - **Start date** (default: next Monday, or today if today is Monday)
+  - **Length**: 4–16 weeks (default 8). For Get ready for a date it asks for **the date** instead, which must
+    be 4–20 weeks after the start date; the plan's last week is the week before the date's week, and if the date
+    isn't a Monday, the days of its own week before it are added as a final short week.
+  - **Riding days**: 2–6 weekdays (default Tue, Thu, Sat)
+  - **Hours per week**: 1–12 in half-hour steps (default 3), the most the plan will ask for in a week
+  - with no max heart rate set (HR-8), the max heart rate field, with HR-10's suggestion. It can be left
+    blank; the plan's zones still work by feel.
+
+  **Make plan** shows the plan's detail screen (PLAN-12) before it's saved, with **Save and start**,
+  **Save** and **Change answers**. Its default name is the goal and length, e.g. "Get fitter · 8 weeks".
+- **PLAN-15** `[planned]` **Weekly time.** Weeks come in blocks of four: three building weeks, then an easier week.
+  - Building weeks rise evenly from a starting share of the rider's hours to 100% at the last building week of the
+    plan: from 70% for Build endurance and Get fitter, and from 50% for Ease back in (whose top is 90% instead of 100%).
+  - An easier week is 60% of the week before it, labelled "Easier week". A plan's final week is never an easier week
+    unless it's also the fourth of its block.
+  - Get ready for a date ends by easing off: the final week (or two, for plans of 10 weeks or more) is 60%, then 40%,
+    of the peak, labelled "Ease off before the day". The weeks before follow Build endurance for the first 40%
+    of them, rounded down, then Get fitter.
+- **PLAN-16** `[planned]` **Days in a week.** The week's time is split across its riding days. With three or more
+  riding days, the last riding day of the week is the **long ride**, with 35% of the time; the rest is shared
+  evenly. Each workout's length is rounded to the nearest 5 minutes, and is at least 30 minutes and at most 4 hours.
+  The plan's weekly total may differ from the target by this rounding.
+- **PLAN-17** `[planned]` **Kinds of workout.** Every generated workout starts with a 10-minute warm-up (5 min
+  zone 1, then 5 min zone 2) and ends with a 5-minute cool-down in zone 1. In between:
+  - **Easy ride**: zone 2 throughout.
+  - **Long ride**: zone 2 throughout.
+  - **Steady blocks**: zone 3 blocks with 5 minutes of zone 1 between them, the rest zone 2.
+  - **Hard blocks**: zone 4 blocks, with zone 1 between them for half the block's length (at least 3 min).
+  - **Short hard efforts**: zone 5 efforts with equal zone-1 recovery, the rest zone 2.
+
+  Each gets a plain name, e.g. "Easy ride · 45 min", "Hard blocks 3×10", "Short hard efforts 6×2".
+  Segments are named "Warm up", "Easy", "Steady", "Hard", "Very hard", "Recover" and "Cool down", and have
+  zones only, no resistance or cadence hints.
+- **PLAN-18** `[planned]` **Which workouts, by goal.** Hard days (anything but Easy ride and Long ride) are never the long
+  ride, and never on consecutive days if the riding days allow it.
+  - **Build endurance**: Easy rides and a long ride. From week 3, one riding day of each building week is Steady blocks.
+  - **Get fitter**: one hard day a week with 2–3 riding days, two with 4 or more. Hard days alternate between Hard
+    blocks and Short hard efforts, starting with Hard blocks. The rest are Easy rides and a long ride.
+  - **Ease back in**: Easy rides only in weeks 1 and 2. From week 3, one riding day of each building week is
+    Steady blocks, alternating with Hard blocks from week 5.
+  - Easier weeks keep at most one hard day, as Steady blocks at the first step of its progression.
+- **PLAN-19** `[planned]` **Progression.** Each kind of block steps up each time it appears in a building week,
+  and stays at its last step after that:
+
+  | Kind | Steps (number × minutes) |
+  |---|---|
+  | Steady blocks | 2×10, 2×15, 3×12, 3×15, 2×20, 3×20 |
+  | Hard blocks | 3×6, 3×8, 3×10, 4×10, 3×12, 2×20 |
+  | Short hard efforts | 4×2, 5×2, 6×2, 5×3, 6×3, 5×4 |
+
+  If a step's blocks and recoveries don't fit in the day's workout length after the warm-up and cool-down, blocks are
+  removed one at a time until they do, down to one. If even one doesn't fit, the day becomes an Easy ride.
+- **PLAN-20** `[planned]` **Mostly easy.** In every generated week, at least 75% of the riding time **must** be in
+  zones 1 and 2. If a week's hard days would break this, their blocks are reduced as in PLAN-19 until it holds.
+- **PLAN-21** `[planned]` The generator is deterministic: the same answers always make the same plan.
+
+## Starter plans
+
+- **PLAN-22** `[planned]` On first launch, three starter plans are saved, made by the generator:
+  - "Build endurance · 8 weeks": Tue, Thu, Sat, 3 hours
+  - "Get fitter · 8 weeks": Tue, Thu, Sat, Sun, 4 hours
+  - "Ease back in · 4 weeks": Tue, Thu, Sat, 2 hours
+
+  "Restore starter plans" on the Plans tab adds back any starter whose name is missing, as PROG-6.
+
+## Background (not shown in the app)
+
+The generator follows widely published endurance-training principles, written here in our own words:
+most riding is easy (a "polarized" or roughly 80/20 split), load rises gradually over three weeks then drops for
+a recovery week, hard sessions are spaced out, interval work progresses by adding time at intensity, and volume
+is reduced before an event while keeping some intensity. Zones by percentage of max heart rate are a common,
+simple five-zone scheme. No other app's plans or workouts are copied.
+
+## Open questions
+
+- Should the rider be able to move a single scheduled day (e.g. swap Thursday and Friday this week) without
+  editing the plan? Not in this version; editing the active plan (PLAN-7) covers it for now.

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.ride.trainer.data.Segment
+import io.ride.trainer.data.Zones
 import io.ride.trainer.data.formatDuration
 import io.ride.trainer.ride.LineRun
 import io.ride.trainer.ride.RideSample
@@ -59,7 +60,7 @@ import io.ride.trainer.ride.Span
 import io.ride.trainer.ride.chartRange
 import io.ride.trainer.ride.effortRange
 import io.ride.trainer.ride.lineRuns
-import io.ride.trainer.ride.programTerrain
+import io.ride.trainer.ride.workoutTerrain
 import io.ride.trainer.ride.rideTerrain
 import io.ride.trainer.ride.shortDuration
 import io.ride.trainer.ride.smoothTerrain
@@ -182,10 +183,16 @@ fun RideCharts(
     /** Current position in seconds, read at draw time; null for a saved ride (HIST-8). */
     markerSec: (() -> Float)?,
     live: LiveContext?,
+    /** HR-8: for the heart-rate chart's zone bands (RIDE-24); null draws none. */
+    maxHr: Int?,
     modifier: Modifier,
 ) {
     val palette = chartPalette()
     val spans = remember(segments) { spans(segments) }
+    val bands = remember(spans, maxHr) {
+        if (maxHr == null) emptyList()
+        else spans.mapNotNull { sp -> sp.segment.zone?.let { Band(sp.startSec, sp.endSec, Zones.range(it, maxHr), ZoneColors.of(it)) } }
+    }
     val effort = remember(palette) {
         listOf(
             Series("Power", "W", palette.power, { it.powerW }, target = { it.targetPower }, floor = 200),
@@ -205,7 +212,7 @@ fun RideCharts(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TerrainChart(spans, samples, endSec, markerSec, palette, live, gutter, Modifier.weight(1.6f).fillMaxWidth())
         SeriesChart("Effort", effort, segments, samples, endSec, axis = false, live, gutter, Modifier.weight(1.4f).fillMaxWidth())
-        SeriesChart(heartTitle, heart, segments, samples, endSec, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth())
+        SeriesChart(heartTitle, heart, segments, samples, endSec, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth(), bands)
         // Lines up with the plots, which end where the live-value margin starts.
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp + gutter)) {
             AxisLabel("0:00")
@@ -251,8 +258,8 @@ private fun TerrainChart(
     gutter: Dp,
     modifier: Modifier,
 ) {
-    val program = spans.isNotEmpty()
-    val corners = remember(spans, samples) { if (program) programTerrain(spans) else rideTerrain(samples) }
+    val workout = spans.isNotEmpty()
+    val corners = remember(spans, samples) { if (workout) workoutTerrain(spans) else rideTerrain(samples) }
     val ridgePoints = remember(corners, endSec) { smoothTerrain(corners, endSec) }
     val measurer = rememberTextMeasurer()
     val slabStyle = MaterialTheme.typography.labelMedium.copy(
@@ -264,7 +271,7 @@ private fun TerrainChart(
     val surface = MaterialTheme.colorScheme.surfaceContainer
     val sky = Brush.verticalGradient(listOf(lerp(surface, palette.sky, 0.12f), surface))
 
-    ChartFrame({ ChartTitle(if (program) "Terrain" else "Terrain · resistance ridden") }, modifier, sky) { m ->
+    ChartFrame({ ChartTitle(if (workout) "Terrain" else "Terrain · resistance ridden") }, modifier, sky) { m ->
         Spacer(m.drawWithCache {
             val plotW = size.width - gutter.toPx()
             val h = size.height
@@ -285,7 +292,7 @@ private fun TerrainChart(
                 ground.lineTo(x(t), y(v))
             }
             // A program's ground carries on flat past the finish, across the margin the other charts keep for labels.
-            val finish = if (program) ridgePoints.lastOrNull()?.let { Offset(x(it.first), y(it.second)) } else null
+            val finish = if (workout) ridgePoints.lastOrNull()?.let { Offset(x(it.first), y(it.second)) } else null
             finish?.let {
                 ridge.lineTo(size.width, it.y)
                 ground.lineTo(size.width, it.y)
@@ -316,7 +323,7 @@ private fun TerrainChart(
                 val lowestRidge = (ridgePoints.filter { it.first >= s.startSec && it.first <= s.endSec }.map { y(it.second) } +
                     listOf(s.startSec, s.endSec).map { y(terrainHeightAt(ridgePoints, it.toFloat())) }).max()
                 val room = h - pad - (lowestRidge + ridgeStroke.width + pad)
-                val lines = listOfNotNull(s.segment.targetResistance?.let { "R$it" }, shortDuration(s.endSec - s.startSec))
+                val lines = listOfNotNull(s.segment.targetResistance?.let { "R$it" } ?: s.segment.zone?.let { "Z$it" }, shortDuration(s.endSec - s.startSec))
                 val layouts = lines.map { measurer.measure(it, slabStyle) }
                 val fit = listOf(layouts, layouts.takeLast(1)).firstOrNull { ls ->
                     ls.all { it.size.width <= r - l - 2 * pad } && ls.sumOf { it.size.height } <= room
@@ -370,6 +377,10 @@ private fun TerrainChart(
     }
 }
 
+/** RIDE-24: a segment's target zone, drawn as a faint band behind the heart-rate line. */
+@Immutable
+private data class Band(val startSec: Int, val endSec: Int, val bpm: IntRange, val color: Color)
+
 /** RIDE-18 lines, each labelled just right of its head (RIDE-8), or with its name for a saved ride (HIST-8). */
 @Composable
 private fun SeriesChart(
@@ -382,11 +393,14 @@ private fun SeriesChart(
     live: LiveContext?,
     gutter: Dp,
     modifier: Modifier,
+    bands: List<Band> = emptyList(),
 ) {
-    val ranges = remember(samples, series, segments) {
+    val ranges = remember(samples, series, segments, bands) {
+        // RIDE-24: the scale also fits the zone bands, so the rider can see where the line should be.
+        val bandBounds = bands.flatMap { listOf(it.bpm.first, it.bpm.last) }
         series.map { s ->
             val values = samples.mapNotNull(s.value)
-            s.floor?.let { effortRange(values, segments.mapNotNull(s.target), it) } ?: chartRange(values, emptyList())
+            s.floor?.let { effortRange(values, segments.mapNotNull(s.target), it) } ?: chartRange(values, bandBounds)
         }
     }
     val measurer = rememberTextMeasurer()
@@ -487,7 +501,17 @@ private fun SeriesChart(
                 )
             } else null
 
+            val bandRange = ranges.firstOrNull()
             onDrawBehind {
+                if (bandRange != null) bands.forEach { b ->
+                    val top = y(bandRange, b.bpm.last).coerceIn(0f, h)
+                    val bot = y(bandRange, b.bpm.first).coerceIn(0f, h)
+                    drawRect(
+                        b.color.copy(alpha = 0.16f),
+                        topLeft = Offset(x(b.startSec), top),
+                        size = Size(x(b.endSec) - x(b.startSec), bot - top),
+                    )
+                }
                 axisLabels?.forEach { (lay, atTop) ->
                     drawText(lay, topLeft = Offset(2.dp.toPx(), if (atTop) 0f else h - lay.size.height))
                 }

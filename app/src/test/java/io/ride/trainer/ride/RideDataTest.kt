@@ -1,6 +1,6 @@
 package io.ride.trainer.ride
 
-import io.ride.trainer.data.Program
+import io.ride.trainer.data.Workout
 import io.ride.trainer.data.Segment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -11,7 +11,7 @@ import kotlin.math.abs
 /** Ride samples, summary and chart math. See specs/05-ride.md. */
 class RideDataTest {
 
-    private val program = Program(
+    private val workout = Workout(
         name = "P",
         segments = listOf(
             Segment(durationSec = 60, targetResistance = 20, targetCadence = 90),
@@ -48,14 +48,14 @@ class RideDataTest {
 
     @Test // RIDE-19
     fun timeAxis_programUsesTotal_freeRideGrows() {
-        assertEquals(180, timeAxisEndSec(program.segments, 30))
+        assertEquals(180, timeAxisEndSec(workout.segments, 30))
         assertEquals(600, timeAxisEndSec(emptyList(), 30))
         assertEquals(900, timeAxisEndSec(emptyList(), 900))
     }
 
     @Test // RIDE-19
     fun position_isProgramTime() {
-        val mid = RideState(program = program, segmentIndex = 1, segmentElapsedMs = 5_000, totalElapsedMs = 20_000)
+        val mid = RideState(workout = workout, segmentIndex = 1, segmentElapsedMs = 5_000, totalElapsedMs = 20_000)
         // 5 s into the second segment is 60 s + 5 s along the program.
         assertEquals(65_000, mid.positionMs)
         assertEquals(42_000, RideState(totalElapsedMs = 42_000).positionMs)
@@ -63,7 +63,7 @@ class RideDataTest {
 
     @Test // RIDE-17
     fun spans_followSegments() {
-        val sp = spans(program.segments)
+        val sp = spans(workout.segments)
         assertEquals(listOf(0 to 60, 60 to 180), sp.map { it.startSec to it.endSec })
     }
 
@@ -82,12 +82,12 @@ class RideDataTest {
     @Test // RIDE-17
     fun programTerrain_descendsThenClimbs() {
         // 60 s at 20 (slope -7) descends 420; then 120 s at 40 (slope +7) climbs 840.
-        assertEquals(listOf(0 to 0f, 60 to -420f, 180 to 420f), programTerrain(spans(program.segments)))
+        assertEquals(listOf(0 to 0f, 60 to -420f, 180 to 420f), workoutTerrain(spans(workout.segments)))
     }
 
     @Test // RIDE-17
     fun programTerrain_noTargetAndFlatBandAreFlat() {
-        val t = programTerrain(
+        val t = workoutTerrain(
             spans(listOf(Segment(durationSec = 30), Segment(durationSec = 30, targetResistance = 31)))
         )
         assertEquals(listOf(0 to 0f, 30 to 0f, 60 to 0f), t)
@@ -102,7 +102,7 @@ class RideDataTest {
 
     @Test // RIDE-17
     fun terrainHeight_interpolatesAndClamps() {
-        val t = programTerrain(spans(program.segments)).map { it.first.toFloat() to it.second }
+        val t = workoutTerrain(spans(workout.segments)).map { it.first.toFloat() to it.second }
         assertEquals(-210f, terrainHeightAt(t, 30f), 0.001f)
         assertEquals(0f, terrainHeightAt(t, 120f), 0.001f)
         assertEquals(420f, terrainHeightAt(t, 999f), 0.001f)
@@ -216,6 +216,75 @@ class RideDataTest {
     @Test // HIST-1
     fun track_roundTripsSamples() {
         val samples = listOf(RideSample(0, 100, 80, 20, 120), RideSample(1, null, null, null, null))
-        assertEquals(samples, RideTrack.of(program.segments, samples).samples())
+        assertEquals(samples, RideTrack.of(workout.segments, samples).samples())
+    }
+
+    // --- Zones ---
+
+    private val zoned = listOf(
+        Segment(durationSec = 10, zone = 1),
+        Segment(durationSec = 10, zone = 3),
+        Segment(durationSec = 10),
+    )
+
+    @Test // RIDE-22
+    fun summarize_timeInZones_andInTarget() {
+        // Max 190: zone 1 is 95–113, zone 3 is 133–151.
+        val samples = (0 until 30).map { t ->
+            RideSample(t, heartRate = when {
+                t < 10 -> 100 // zone 1, on target
+                t < 15 -> 140 // zone 3, on target
+                t < 20 -> 120 // zone 2, off target
+                t < 25 -> null // no heart rate: neither
+                else -> 160 // zone 4, no target
+            })
+        }
+        val s = summarize("Z", 30, samples, null, zoned, maxHr = 190)
+        assertEquals(listOf(10, 5, 5, 5, 0), s.zoneSec)
+        assertEquals(190, s.zoneMaxHr)
+        assertEquals(20, s.zoneTargetedSec)
+        assertEquals(15, s.inTargetZoneSec)
+    }
+
+    @Test // RIDE-22
+    fun summarize_noZonesWithoutMaxHrOrHeartRate() {
+        val samples = listOf(RideSample(0, heartRate = 120))
+        assertNull(summarize("Z", 1, samples, null, zoned, maxHr = null).zoneSec)
+        assertNull(summarize("Z", 1, listOf(RideSample(0)), null, zoned, maxHr = 190).zoneSec)
+        // A workout without zone targets has time in zones but no target figure.
+        val free = summarize("Free ride", 1, samples, null, emptyList(), maxHr = 190)
+        assertEquals(listOf(0, 1, 0, 0, 0), free.zoneSec)
+        assertNull(free.zoneTargetedSec)
+    }
+
+    @Test // RIDE-21
+    fun zoneCheck_arrowsAndCloseness() {
+        assertEquals(ZoneCheck("✓", Closeness.Good), zoneCheck(140, 3, 190))
+        assertEquals(ZoneCheck("▲", Closeness.Near), zoneCheck(128, 3, 190))
+        assertEquals(ZoneCheck("▲", Closeness.Off), zoneCheck(127, 3, 190))
+        assertEquals(ZoneCheck("▼", Closeness.Near), zoneCheck(156, 3, 190))
+        assertEquals(ZoneCheck("✓", Closeness.Good), zoneCheck(200, 5, 190))
+        assertNull(zoneCheck(null, 3, 190))
+        assertNull(zoneCheck(140, 3, null))
+    }
+
+    @Test // RIDE-21
+    fun zoneSettles_forFirst45s_onlyWhenZoneChanges() {
+        val w = Workout(segments = listOf(
+            Segment(durationSec = 60, zone = 2), Segment(durationSec = 60, zone = 2), Segment(durationSec = 60, zone = 4),
+        ))
+        assertTrue(RideState(workout = w, segmentIndex = 0, segmentElapsedMs = 10_000).zoneSettling)
+        assertEquals(false, RideState(workout = w, segmentIndex = 0, segmentElapsedMs = 45_000).zoneSettling)
+        assertEquals(false, RideState(workout = w, segmentIndex = 1, segmentElapsedMs = 1_000).zoneSettling)
+        assertTrue(RideState(workout = w, segmentIndex = 2, segmentElapsedMs = 44_999).zoneSettling)
+    }
+
+    @Test // RIDE-23
+    fun terrainFromZones_whenNoResistance() {
+        assertEquals(listOf(-4, 0, 5, 10, 16), (1..5).map(::zoneSlope))
+        assertEquals(slope(50), segmentSlope(Segment(zone = 1, targetResistance = 50)))
+        assertEquals(0, segmentSlope(Segment()))
+        val t = workoutTerrain(spans(zoned))
+        assertEquals(listOf(0 to 0f, 10 to -40f, 20 to 10f, 30 to 10f), t)
     }
 }

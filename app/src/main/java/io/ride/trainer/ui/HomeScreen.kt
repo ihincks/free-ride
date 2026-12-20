@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
 import io.ride.trainer.ble.Link
-import io.ride.trainer.data.Program
+import io.ride.trainer.data.Workout
 import io.ride.trainer.data.formatDuration
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,8 +53,8 @@ fun HomeScreen(
     onDevices: () -> Unit,
     onHeartRate: () -> Unit,
 ) {
-    val programs by vm.programs.programs.collectAsStateWithLifecycle()
-    var confirmDelete by remember { mutableStateOf<Program?>(null) }
+    val workouts by vm.workouts.workouts.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf<Workout?>(null) }
 
     Scaffold { pad ->
         LazyColumn(
@@ -65,22 +65,22 @@ fun HomeScreen(
             item { DeviceStatusRow(vm, onDevices, onHeartRate) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { onRide(Routes.JUST_RIDE) }, modifier = Modifier.weight(1f)) { Text("Just ride") }
-                    OutlinedButton(onClick = { onEdit(Routes.NEW) }, modifier = Modifier.weight(1f)) { Text("New program") }
+                    Button(onClick = { onRide(Routes.FREE_RIDE) }, modifier = Modifier.weight(1f)) { Text("Free ride") }
+                    OutlinedButton(onClick = { onEdit(Routes.NEW) }, modifier = Modifier.weight(1f)) { Text("New workout") }
                 }
             }
-            item { Text("Programs", style = MaterialTheme.typography.titleMedium) }
-            items(programs, key = { it.id }) { p ->
-                ProgramRow(
-                    program = p,
+            item { Text("Workouts", style = MaterialTheme.typography.titleMedium) }
+            items(workouts, key = { it.id }) { p ->
+                WorkoutRow(
+                    workout = p,
                     onRide = { onRide(p.id) },
                     onEdit = { onEdit(p.id) },
-                    onDuplicate = { vm.programs.duplicate(p.id) },
+                    onDuplicate = { vm.workouts.duplicate(p.id) },
                     onDelete = { confirmDelete = p },
                 )
             }
             item {
-                TextButton(onClick = { vm.programs.restoreDefaults() }) { Text("Restore starter programs") }
+                TextButton(onClick = { vm.workouts.restoreDefaults() }) { Text("Restore starter workouts") }
             }
         }
     }
@@ -91,7 +91,7 @@ fun HomeScreen(
             title = { Text("Delete \"${p.name}\"?") },
             text = { Text("This can't be undone.") },
             confirmButton = {
-                DialogButton("Delete") { vm.programs.delete(p.id); confirmDelete = null }
+                DialogButton("Delete") { vm.workouts.delete(p.id); confirmDelete = null }
             },
             dismissButton = { DialogButton("Cancel") { confirmDelete = null } },
         )
@@ -157,8 +157,8 @@ private fun StatusChip(icon: ImageVector, color: Color, description: String, lab
 }
 
 @Composable
-private fun ProgramRow(
-    program: Program,
+private fun WorkoutRow(
+    workout: Workout,
     onRide: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -168,12 +168,14 @@ private fun ProgramRow(
     RideCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onRide)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(program.name, style = MaterialTheme.typography.titleMedium)
+                Text(workout.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${formatDuration(program.totalSec)} · ${program.segments.size} segments",
+                    "${formatDuration(workout.totalSec)} · ${workout.segments.size} segments",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // PROG-19, LOOK-14: the workout's shape by zone.
+                ZoneBar(workout.segments, Modifier.padding(top = 6.dp))
             }
             TextButton(onClick = onEdit) { Text("Edit") }
             Box {

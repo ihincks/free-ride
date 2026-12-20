@@ -4,6 +4,9 @@
 
 - **RIDE-1** `[impl, unverified]` A ride is started from a program or as a free ride. A program with no segments
   runs as a free ride.
+- **RIDE-20** `[planned]` A ride can also be started from a training plan's scheduled day (PLAN-11).
+  It rides the plan's copy of that day's workout and remembers which plan day it belongs to (HIST-1).
+  A free ride is called **Free ride** in the UI (it used to be "Just ride"), and is saved under that name.
 - **RIDE-2** `[impl, unverified]` During a ride the rider can pause, resume and stop, with small buttons at the top of
   the ride info. Stopping asks for confirmation, and so does the back button.
 - **RIDE-3** `[impl, unverified]` The screen **must** stay on for the whole ride.
@@ -54,6 +57,17 @@
 - **RIDE-11** `[impl, unverified]` A segment change plays a distinct beep and a 300 ms vibration.
   Finishing the ride plays a longer tone.
 
+- **RIDE-21** `[impl, unverified]` **Zone targets.** A segment with a zone (PROG-16) shows it as its first, largest target,
+  in the zone's colour (LOOK-14): its number and name, its bpm range, and how it feels (HR-9), e.g.
+  "Zone 3 · Steady", "133–151 bpm", "Talk in short sentences". Next to it, an arrow compares live heart rate
+  with the range as for cadence (RIDE-7): ▲ below, ▼ above, ✓ within. It's green within the range, amber
+  within 5 bpm of it, and red further off.
+
+  Heart rate takes a while to respond to a change in effort, so no arrow is shown for the first 45 seconds of a
+  segment whose zone differs from the previous segment's. With no max heart rate set (HR-8), the zone shows
+  its name and how it feels but no bpm range or arrow. The resistance and cadence targets, now hints,
+  are shown below the zone as before. The "Next" line names the next segment's zone, e.g. "Next: Hard · 4 min".
+
 ## Summary
 
 - **RIDE-12** `[impl, unverified]` When a ride finishes or is stopped, a summary replaces the live numbers on the
@@ -66,6 +80,10 @@
 
   Lines with no data are hidden. Values are sampled once per ridden second.
   Average cadence leaves out samples where cadence is 0.
+- **RIDE-22** `[impl, unverified]` If there was heart rate and a max heart rate is set, the summary also shows the time
+  spent in each zone, as a bar split by zone colour with minutes under each part. In a workout with zone targets
+  it also shows how much of the zone-targeted time was spent in the target zone, e.g. "In target zone: 34 of 40 min".
+  Seconds with no heart rate count as neither.
 - **RIDE-13** `[impl, unverified]` Calories are the change during the ride in the bike's total.
   (They used to come from the watch's total when available. Changed 2026-12-19, when the watch app was removed.)
 - **RIDE-14** `[impl, unverified]` Closing the summary returns to the home screen. The ride is saved to history
@@ -105,6 +123,12 @@
   across the right-hand margin that the other charts keep for labels (RIDE-8).
   In a free ride, the terrain comes from the resistance actually ridden, drawn as the ride goes, with the
   marker at the latest sample and no segment labels.
+- **RIDE-23** `[impl, unverified]` **Terrain from zones.** A segment with no resistance target but with a zone takes its
+  slope from the zone: zone 1 −4, zone 2 0 (flat), zone 3 +5, zone 4 +10, zone 5 +16. Its slab is labelled with
+  the zone ("Z3") instead of a resistance. A segment with a resistance target uses the resistance, as in RIDE-17.
+- **RIDE-24** `[impl, unverified]` On the heart-rate chart, each zone-targeted segment's bpm range is drawn as a faint band
+  in its zone colour behind the line, so the rider can see where the line should be. With no max heart rate set,
+  there are no bands.
 - **RIDE-18** `[impl, unverified]` Below the terrain are two charts:
   - **Effort**: power, cadence and resistance, one line each in its own color. Each line has its own
     vertical scale, so the chart has no vertical axis numbers. Each scale runs from 0 up to the largest of:

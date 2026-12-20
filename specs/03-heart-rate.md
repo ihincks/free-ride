@@ -28,6 +28,36 @@ from its home screen with no workout running.
 - **HR-7** `[impl, unverified]` The Heart rate panel shows the connection state, the services found, the current
   heart rate, and the last raw packet (hex), as BIKE-13 does for the bike.
 
+## Effort zones
+
+Zones make workouts and plans relative to the rider rather than to the bike's knob. They are worked out
+from the rider's maximum heart rate, which the rider enters. (A tested threshold heart rate would be more
+precise, but needs a hard test ride; it's in the backlog.) The UI uses plain names and how each zone feels,
+not training jargon.
+
+- **HR-8** `[impl, unverified]` The Heart rate panel of the Devices tab has a **Your max heart rate** field (100–230 bpm),
+  stored with the app's settings. Below it, the zone table (HR-9) shows each zone's bpm range for that maximum.
+  With no maximum entered, it says that zones need one, and shows a suggestion if there is one (HR-10).
+- **HR-9** `[impl, unverified]` There are five zones, as a percentage of max heart rate. The lower bound of each
+  range is included; the top of zone 5 is open:
+
+  | Zone | Name | % of max | How it feels (shown in the app) |
+  |---|---|---|---|
+  | 1 | Very easy | 50–60 | Barely working; for warming up and recovering |
+  | 2 | Easy | 60–70 | Comfortable; you could chat all day |
+  | 3 | Steady | 70–80 | Working; you can talk in short sentences |
+  | 4 | Hard | 80–90 | Tough but sustainable; a few words at a time |
+  | 5 | Very hard | 90+ | Short efforts only; you can't talk |
+
+  Bpm ranges are rounded to whole bpm. Below 50% is "below zone 1".
+- **HR-10** `[impl, unverified]` **Suggested maximum.** If saved rides have heart rate, the app suggests the highest
+  heart rate held for 10 seconds in any saved ride, labelled "Highest in your rides: 182 bpm", with a button
+  to use it. A suggestion is only a starting point: it's lower than the true maximum unless the rider has
+  gone flat out.
+- **HR-11** `[impl, unverified]` Changing the maximum changes zone bpm ranges everywhere from then on, including
+  workouts and plans already saved, because they store zones, not bpm. Saved rides keep the time-in-zone
+  figures (RIDE-22) worked out when they were ridden.
+
 ## Removed: Wear OS watch app
 
 Removed 2026-12-19. The custom Wear OS app (`wear/`) was replaced by the watch's built-in heart-rate

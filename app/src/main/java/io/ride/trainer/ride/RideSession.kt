@@ -1,7 +1,7 @@
 package io.ride.trainer.ride
 
 import android.os.SystemClock
-import io.ride.trainer.data.Program
+import io.ride.trainer.data.Workout
 import io.ride.trainer.data.Segment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,25 +26,41 @@ data class LiveMetrics(
     val kcal: Int? = null,
 )
 
+/** RIDE-21. */
+const val ZONE_SETTLE_MS = 45_000L
+
+/** RIDE-20: what a ride with no workout is called. */
+const val FREE_RIDE_NAME = "Free ride"
+
 enum class RideStatus { Idle, Running, Paused, Finished }
 
 data class RideState(
-    val program: Program? = null,
+    val workout: Workout? = null,
     val status: RideStatus = RideStatus.Idle,
     val segmentIndex: Int = 0,
     val segmentElapsedMs: Long = 0,
     val totalElapsedMs: Long = 0,
 ) {
-    val segment: Segment? get() = program?.segments?.getOrNull(segmentIndex)
-    val nextSegment: Segment? get() = program?.segments?.getOrNull(segmentIndex + 1)
+    val segment: Segment? get() = workout?.segments?.getOrNull(segmentIndex)
+    val nextSegment: Segment? get() = workout?.segments?.getOrNull(segmentIndex + 1)
     val segmentRemainingSec: Int
         get() = segment?.let { max(0, it.durationSec - (segmentElapsedMs / 1000).toInt()) } ?: 0
-    val programRemainingSec: Int
-        get() = program?.let { p ->
+    val workoutRemainingSec: Int
+        get() = workout?.let { p ->
             p.segments.drop(segmentIndex + 1).sumOf { it.durationSec } + segmentRemainingSec
         } ?: 0
+    /**
+     * RIDE-21: heart rate lags, so no zone arrow for the first [ZONE_SETTLE_MS] of a segment whose zone
+     * differs from the previous segment's.
+     */
+    val zoneSettling: Boolean
+        get() {
+            val zone = segment?.zone ?: return false
+            val prev = workout?.segments?.getOrNull(segmentIndex - 1)?.zone
+            return prev != zone && segmentElapsedMs < ZONE_SETTLE_MS
+        }
     val progress: Float
-        get() = program?.totalSec?.takeIf { it > 0 }?.let { (totalElapsedMs / 1000f / it).coerceIn(0f, 1f) } ?: 0f
+        get() = workout?.totalSec?.takeIf { it > 0 }?.let { (totalElapsedMs / 1000f / it).coerceIn(0f, 1f) } ?: 0f
 
     /**
      * Position on the shared time axis (RIDE-19): program time in a program ride, ridden time in a
@@ -52,7 +68,7 @@ data class RideState(
      */
     val positionMs: Long
         get() {
-            val p = program ?: return totalElapsedMs
+            val p = workout ?: return totalElapsedMs
             val before = p.segments.take(segmentIndex).sumOf { it.durationSec } * 1000L
             return before + min(segmentElapsedMs, (segment?.durationSec ?: 0) * 1000L)
         }
@@ -70,6 +86,8 @@ class RideSession(
     private val onFinished: (RideRecord, RideTrack) -> Unit = { _, _ -> },
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
     private val wallClock: () -> Long = { System.currentTimeMillis() },
+    /** HR-8: the rider's max heart rate, for time in zone (RIDE-22). */
+    private val maxHr: () -> Int? = { null },
 ) {
     interface Cues {
         fun countdown()
@@ -92,7 +110,7 @@ class RideSession(
     private var startKcal: Int? = null
     private var startedAt = 0L
 
-    fun start(program: Program?) {
+    fun start(workout: Workout?) {
         job?.cancel()
         _samples.value = emptyList()
         _summary.value = null
@@ -100,7 +118,7 @@ class RideSession(
         lastSampleSec = -1
         lastCountdownSec = -1
         startKcal = metrics().kcal
-        _state.value = RideState(program = program?.takeIf { it.segments.isNotEmpty() }, status = RideStatus.Running)
+        _state.value = RideState(workout = workout?.takeIf { it.segments.isNotEmpty() }, status = RideStatus.Running)
         lastTick = clock()
         job = scope.launch {
             while (isActive) {
@@ -154,18 +172,18 @@ class RideSession(
             )
         }
 
-        val program = s.program
-        if (program != null) {
-            var seg = program.segments[s.segmentIndex]
+        val workout = s.workout
+        if (workout != null) {
+            var seg = workout.segments[s.segmentIndex]
             if (s.segmentElapsedMs >= seg.durationSec * 1000L) {
-                if (s.segmentIndex + 1 >= program.segments.size) {
+                if (s.segmentIndex + 1 >= workout.segments.size) {
                     _state.value = s
                     finish()
                     return
                 }
                 val overflow = s.segmentElapsedMs - seg.durationSec * 1000L
                 s = s.copy(segmentIndex = s.segmentIndex + 1, segmentElapsedMs = overflow)
-                seg = program.segments[s.segmentIndex]
+                seg = workout.segments[s.segmentIndex]
                 lastCountdownSec = -1
                 cues.segmentChange()
             }
@@ -190,17 +208,19 @@ class RideSession(
         val record = RideRecord(
             id = UUID.randomUUID().toString(),
             startedAt = startedAt,
-            programId = s.program?.id,
+            workoutId = s.workout?.id,
             summary = summarize(
-                programName = s.program?.name ?: "Just ride",
+                workoutName = s.workout?.name ?: FREE_RIDE_NAME,
                 durationSec = durationSec,
                 samples = samples,
                 kcal = if (endKcal != null) endKcal - (startKcal ?: 0) else null,
+                segments = s.workout?.segments.orEmpty(),
+                maxHr = maxHr(),
             ),
         )
         _summary.value = record
         // HIST-1: save anything with at least a second ridden.
-        if (durationSec >= 1) onFinished(record, RideTrack.of(s.program?.segments.orEmpty(), samples))
+        if (durationSec >= 1) onFinished(record, RideTrack.of(s.workout?.segments.orEmpty(), samples))
         cues.finished()
     }
 }

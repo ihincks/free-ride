@@ -17,6 +17,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,8 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.ride.trainer.AppViewModel
-import io.ride.trainer.data.Program
+import io.ride.trainer.data.Workout
 import io.ride.trainer.data.Segment
+import io.ride.trainer.data.Zones
 import io.ride.trainer.data.formatDuration
 import java.util.UUID
 
@@ -48,6 +52,8 @@ private data class SegmentDraft(
     val resistance: String = "",
     val cadence: String = "",
     val power: String = "",
+    /** PROG-20: effort zone 1–5, or null. */
+    val zone: Int? = null,
 ) {
     val durationSec: Int get() = (min.toIntOrNull() ?: 0) * 60 + (sec.toIntOrNull() ?: 0)
 
@@ -58,6 +64,7 @@ private data class SegmentDraft(
         targetResistance = resistance.toIntOrNull()?.coerceIn(0, 100),
         targetCadence = cadence.toIntOrNull(),
         targetPower = power.toIntOrNull(),
+        zone = zone,
     )
 
     companion object {
@@ -69,19 +76,20 @@ private data class SegmentDraft(
             resistance = s.targetResistance?.toString() ?: "",
             cadence = s.targetCadence?.toString() ?: "",
             power = s.targetPower?.toString() ?: "",
+            zone = s.zone,
         )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
-    val original = remember(programId) {
-        vm.programs.get(programId) ?: Program(segments = listOf(Segment(name = "Warm-up", durationSec = 300, targetResistance = 20, targetCadence = 85)))
+fun EditorScreen(vm: AppViewModel, workoutId: String, onDone: () -> Unit) {
+    val original = remember(workoutId) {
+        vm.workouts.get(workoutId) ?: Workout(segments = listOf(Segment(name = "Warm-up", durationSec = 300, zone = 1, targetResistance = 20, targetCadence = 85)))
     }
     var name by remember { mutableStateOf(original.name) }
     val drafts = remember { mutableStateListOf<SegmentDraft>().apply { addAll(original.segments.map(SegmentDraft::from)) } }
-    var dirty by remember { mutableStateOf(vm.programs.get(programId) == null) }
+    var dirty by remember { mutableStateOf(vm.workouts.get(workoutId) == null) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
     fun edit(i: Int, f: (SegmentDraft) -> SegmentDraft) {
@@ -91,7 +99,7 @@ fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
     val valid = name.isNotBlank() && drafts.isNotEmpty() && drafts.all { it.durationSec > 0 }
 
     fun save() {
-        vm.programs.save(original.copy(name = name.trim(), segments = drafts.map { it.toSegment() }))
+        vm.workouts.save(original.copy(name = name.trim(), segments = drafts.map { it.toSegment() }))
         onDone()
     }
 
@@ -104,7 +112,7 @@ fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = { Text(if (vm.programs.get(programId) == null) "New program" else "Edit program") },
+                    title = { Text(if (vm.workouts.get(workoutId) == null) "New workout" else "Edit workout") },
                     navigationIcon = { TextButton(onClick = { if (dirty) confirmDiscard = true else onDone() }) { Text("Cancel") } },
                     actions = { Button(onClick = ::save, enabled = valid) { Text("Save") } },
                 )
@@ -120,7 +128,7 @@ fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; dirty = true },
-                    label = { Text("Program name") },
+                    label = { Text("Workout name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -147,7 +155,7 @@ fun EditorScreen(vm: AppViewModel, programId: String, onDone: () -> Unit) {
             item {
                 OutlinedButton(
                     onClick = {
-                        // New segments copy the last one's targets: usually what you want next.
+                        // PROG-11, PROG-20: new segments copy the last one's zone and targets: usually what you want next.
                         val last = drafts.lastOrNull()
                         drafts.add(last?.copy(id = UUID.randomUUID().toString(), name = "") ?: SegmentDraft())
                         dirty = true
@@ -199,9 +207,10 @@ private fun SegmentCard(
                 NumberField("Minutes", draft.min, Modifier.weight(1f)) { v -> onChange { it.copy(min = v) } }
                 NumberField("Seconds", draft.sec, Modifier.weight(1f), isError = draft.durationSec <= 0) { v -> onChange { it.copy(sec = v) } }
             }
+            ZonePicker(draft.zone) { z -> onChange { it.copy(zone = z) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Resistance", draft.resistance, Modifier.weight(1f)) { v -> onChange { it.copy(resistance = v) } }
-                NumberField("RPM", draft.cadence, Modifier.weight(1f)) { v -> onChange { it.copy(cadence = v) } }
+                NumberField("Resistance hint", draft.resistance, Modifier.weight(1f)) { v -> onChange { it.copy(resistance = v) } }
+                NumberField("RPM hint", draft.cadence, Modifier.weight(1f)) { v -> onChange { it.copy(cadence = v) } }
                 NumberField("Watts", draft.power, Modifier.weight(1f)) { v -> onChange { it.copy(power = v) } }
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
@@ -211,6 +220,33 @@ private fun SegmentCard(
                 TextButton(onClick = onDelete) { Text("Delete") }
             }
         }
+    }
+}
+
+/** PROG-20: none, or zones 1–5 in their colours, with the chosen zone's name and feel below. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ZonePicker(zone: Int?, onZone: (Int?) -> Unit) {
+    val options = listOf<Int?>(null) + Zones.all.toList()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Effort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, z ->
+                SegmentedButton(
+                    selected = zone == z,
+                    onClick = { onZone(z) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    icon = {},
+                    colors = if (z == null) SegmentedButtonDefaults.colors()
+                    else SegmentedButtonDefaults.colors(activeContainerColor = ZoneColors.of(z), activeContentColor = Palette.background),
+                ) { Text(z?.toString() ?: "–", maxLines = 1) }
+            }
+        }
+        Text(
+            zone?.let { "${Zones.label(it)}: ${Zones.feel(it).replaceFirstChar { c -> c.lowercase() }}" } ?: "No effort target",
+            style = MaterialTheme.typography.bodySmall,
+            color = zone?.let { ZoneColors.of(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
