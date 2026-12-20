@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.ride.trainer.AppViewModel
 import io.ride.trainer.data.Workout
 import io.ride.trainer.data.Segment
 import io.ride.trainer.data.Zones
@@ -81,15 +80,17 @@ private data class SegmentDraft(
     }
 }
 
+/** PROG-14, PROG-20: a new workout's one warm-up segment. */
+fun newWorkout() = Workout(segments = listOf(Segment(name = "Warm-up", durationSec = 300, zone = 1, targetResistance = 20, targetCadence = 85)))
+
+/** PROG-10 to PROG-13, PROG-20. Edits [existing], or a new workout if null; [onSave] keeps it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorScreen(vm: AppViewModel, workoutId: String, onDone: () -> Unit) {
-    val original = remember(workoutId) {
-        vm.workouts.get(workoutId) ?: Workout(segments = listOf(Segment(name = "Warm-up", durationSec = 300, zone = 1, targetResistance = 20, targetCadence = 85)))
-    }
+fun EditorScreen(existing: Workout?, onSave: (Workout) -> Unit, onDone: () -> Unit) {
+    val original = remember(existing) { existing ?: newWorkout() }
     var name by remember { mutableStateOf(original.name) }
     val drafts = remember { mutableStateListOf<SegmentDraft>().apply { addAll(original.segments.map(SegmentDraft::from)) } }
-    var dirty by remember { mutableStateOf(vm.workouts.get(workoutId) == null) }
+    var dirty by remember { mutableStateOf(existing == null) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
     fun edit(i: Int, f: (SegmentDraft) -> SegmentDraft) {
@@ -99,7 +100,7 @@ fun EditorScreen(vm: AppViewModel, workoutId: String, onDone: () -> Unit) {
     val valid = name.isNotBlank() && drafts.isNotEmpty() && drafts.all { it.durationSec > 0 }
 
     fun save() {
-        vm.workouts.save(original.copy(name = name.trim(), segments = drafts.map { it.toSegment() }))
+        onSave(original.copy(name = name.trim(), segments = drafts.map { it.toSegment() }))
         onDone()
     }
 
@@ -112,7 +113,7 @@ fun EditorScreen(vm: AppViewModel, workoutId: String, onDone: () -> Unit) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = { Text(if (vm.workouts.get(workoutId) == null) "New workout" else "Edit workout") },
+                    title = { Text(if (existing == null) "New workout" else "Edit workout") },
                     navigationIcon = { TextButton(onClick = { if (dirty) confirmDiscard = true else onDone() }) { Text("Cancel") } },
                     actions = { Button(onClick = ::save, enabled = valid) { Text("Save") } },
                 )

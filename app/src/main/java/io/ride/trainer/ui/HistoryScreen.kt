@@ -170,7 +170,7 @@ fun HistoryDetailScreen(vm: AppViewModel, rideId: String, onBack: () -> Unit) {
             title = { Text("Delete this ride?") },
             text = { Text("This can't be undone.") },
             confirmButton = {
-                DialogButton("Delete") { confirmDelete = false; vm.history.delete(rideId); onBack() }
+                DialogButton("Delete") { confirmDelete = false; vm.deleteRide(rideId); onBack() }
             },
             dismissButton = { DialogButton("Cancel") { confirmDelete = false } },
         )

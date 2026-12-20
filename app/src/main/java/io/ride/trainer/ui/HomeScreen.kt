@@ -1,6 +1,15 @@
 package io.ride.trainer.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.text.style.TextOverflow
+import io.ride.trainer.data.weekText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,32 +53,106 @@ import io.ride.trainer.ble.Link
 import io.ride.trainer.data.Workout
 import io.ride.trainer.data.formatDuration
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** HOME-1: free ride, workouts, and the training plan, under the device status icons (BIKE-15). */
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
-    onRide: (String) -> Unit,
-    onEdit: (String) -> Unit,
+    onFreeRide: () -> Unit,
+    onWorkouts: () -> Unit,
+    onPlanDay: (runId: String, date: String) -> Unit,
+    onPlans: () -> Unit,
     onDevices: () -> Unit,
     onHeartRate: () -> Unit,
 ) {
     val workouts by vm.workouts.workouts.collectAsStateWithLifecycle()
-    var confirmDelete by remember { mutableStateOf<Workout?>(null) }
+    val runs by vm.plans.runs.collectAsStateWithLifecycle()
+    val today = vm.today()
+    val run = remember(runs, today) { vm.plans.active(today) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Scaffold { pad ->
+        Column(
+            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            DeviceStatusRow(vm, onDevices, onHeartRate)
+            Button(onClick = onFreeRide, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                Text("Free ride", style = MaterialTheme.typography.titleMedium)
+            }
+            ActionCard(
+                title = "Workouts",
+                line = "${workouts.size} saved · choose one to ride, or make your own",
+                onClick = onWorkouts,
+            )
+            // HOME-1: the plan card follows the active plan.
+            val todayDay = run?.day(today)
+            val next = run?.next(today)
+            when {
+                run != null && todayDay != null && !todayDay.done -> ActionCard(
+                    title = "Today: ${todayDay.workout.name} · ${workoutLength(todayDay.workout)}",
+                    line = run.weekText(todayDay.week),
+                    onClick = { onPlanDay(run.id, todayDay.date) },
+                    bar = { ZoneBar(todayDay.workout.segments) },
+                )
+                run != null -> ActionCard(
+                    title = if (todayDay?.done == true) "Done for today" else "Rest day",
+                    line = next?.let { "Next: ${weekdayName(it.localDate.dayOfWeek.value)} · ${it.workout.name} · ${workoutLength(it.workout)}" }
+                        ?: run.planName,
+                    onClick = onPlans,
+                )
+                else -> ActionCard(
+                    title = "Choose a training plan",
+                    line = "Weeks of workouts that build up gradually",
+                    onClick = onPlans,
+                )
+            }
+            run?.let { Text(it.planName, color = muted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** HOME-1: a large tappable card with a title and one line under it. */
+@Composable
+private fun ActionCard(title: String, line: String, onClick: () -> Unit, bar: (@Composable () -> Unit)? = null) {
+    RideCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            bar?.invoke()
+        }
+    }
+}
+
+/** PROG-19: every workout, to ride or manage. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkoutsScreen(
+    vm: AppViewModel,
+    onRide: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val workouts by vm.workouts.workouts.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf<Workout?>(null) }
+
+    Scaffold(
+        topBar = {
+            ForestHeader(skyline = 8.dp) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    title = { Text("Workouts") },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    actions = { OutlinedButton(onClick = { onEdit(Routes.NEW) }) { Text("New workout") } },
+                )
+            }
+        },
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { DeviceStatusRow(vm, onDevices, onHeartRate) }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { onRide(Routes.FREE_RIDE) }, modifier = Modifier.weight(1f)) { Text("Free ride") }
-                    OutlinedButton(onClick = { onEdit(Routes.NEW) }, modifier = Modifier.weight(1f)) { Text("New workout") }
-                }
-            }
-            item { Text("Workouts", style = MaterialTheme.typography.titleMedium) }
             items(workouts, key = { it.id }) { p ->
                 WorkoutRow(
                     workout = p,
@@ -89,7 +172,7 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete \"${p.name}\"?") },
-            text = { Text("This can't be undone.") },
+            text = { Text("This can't be undone. Training plans keep their own copies.") },
             confirmButton = {
                 DialogButton("Delete") { vm.workouts.delete(p.id); confirmDelete = null }
             },

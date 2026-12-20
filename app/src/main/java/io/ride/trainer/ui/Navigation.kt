@@ -31,18 +31,31 @@ import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
+    const val WORKOUTS = "workouts"
     const val EDIT = "edit/{id}"
     const val RIDE = "ride/{id}"
+    const val RIDE_PLAN = "ride-plan/{run}/{date}"
     const val NEW = "new"
     const val FREE_RIDE = "free-ride"
     const val HISTORY_RIDE = "history/{id}"
+    const val PLAN = "plan/{id}"
+    const val PLAN_DRAFT = "plan-draft"
+    const val PLAN_EDIT = "plan-edit"
+    const val PLAN_WORKOUT = "plan-workout/{week}/{day}/{new}"
+    const val GENERATE = "generate/{from}"
+    const val PREVIEW = "preview"
     fun historyRide(id: String) = "history/$id"
     fun edit(id: String) = "edit/$id"
     fun ride(id: String) = "ride/$id"
+    fun ridePlan(run: String, date: String) = "ride-plan/$run/$date"
+    fun plan(id: String) = "plan/$id"
+    fun planWorkout(week: Int, day: Int, new: Boolean) = "plan-workout/$week/$day/$new"
+    fun generate(from: String?) = "generate/${from ?: "none"}"
 }
 
-/** HIST-14: labels for the pager's pages, left to right. */
-private val TABS = listOf("Workouts", "History", "Calendar", "Devices")
+/** HOME-2: labels for the pager's pages, left to right. */
+private val TABS = listOf("Home", "Plans", "Calendar", "Devices")
+private const val PLANS_PAGE = 1
 private const val DEVICES_PAGE = 3
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,9 +63,10 @@ private const val DEVICES_PAGE = 3
 fun RideNavHost() {
     val nav = rememberNavController()
     val vm: AppViewModel = viewModel()
+    val rideDay: (String, String) -> Unit = { run, date -> nav.navigate(Routes.ridePlan(run, date)) }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            // HIST-11: home, history list, history calendar and devices are side-by-side pages.
+            // HOME-2: home, plans, history and devices are side-by-side pages.
             val pager = rememberPagerState(pageCount = { TABS.size })
             val scope = rememberCoroutineScope()
             // BIKE-14: which Devices panel is showing; the home status icons (BIKE-15) pick it.
@@ -61,7 +75,7 @@ fun RideNavHost() {
             BackHandler(enabled = pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
             Scaffold(
                 topBar = {
-                    // HIST-14: tabs name the pages and replace their title bars. LOOK-9, LOOK-11: over the skyline.
+                    // HOME-2: tabs name the pages and replace their title bars. LOOK-9, LOOK-11: over the skyline.
                     ForestHeader {
                         PrimaryTabRow(
                             selectedTabIndex = pager.currentPage,
@@ -97,13 +111,25 @@ fun RideNavHost() {
                     when (page) {
                         0 -> HomeScreen(
                             vm = vm,
-                            onRide = { nav.navigate(Routes.ride(it)) },
-                            onEdit = { nav.navigate(Routes.edit(it)) },
+                            onFreeRide = { nav.navigate(Routes.ride(Routes.FREE_RIDE)) },
+                            onWorkouts = { nav.navigate(Routes.WORKOUTS) },
+                            onPlanDay = rideDay,
+                            onPlans = { scope.launch { pager.animateScrollToPage(PLANS_PAGE) } },
                             onDevices = { toDevices(DevicePanel.Bike) },
                             onHeartRate = { toDevices(DevicePanel.HeartRate) },
                         )
-                        1 -> HistoryScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
-                        2 -> HistoryCalendarScreen(vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) })
+                        1 -> PlansScreen(
+                            vm = vm,
+                            onOpenPlan = { nav.navigate(Routes.plan(it)) },
+                            onRideDay = rideDay,
+                            onGenerate = { nav.navigate(Routes.generate(null)) },
+                            onNewBlank = { vm.editPlan(null); nav.navigate(Routes.PLAN_EDIT) },
+                            onPreview = { nav.navigate(Routes.PREVIEW) },
+                        )
+                        2 -> HistoryTab(
+                            vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onRideDay = rideDay,
+                            onPreview = { nav.navigate(Routes.PREVIEW) },
+                        )
                         else -> DevicesScreen(
                             vm = vm,
                             panel = panel,
@@ -114,16 +140,88 @@ fun RideNavHost() {
                 }
             }
         }
+        composable(Routes.WORKOUTS) {
+            WorkoutsScreen(
+                vm = vm,
+                onRide = { nav.navigate(Routes.ride(it)) },
+                onEdit = { nav.navigate(Routes.edit(it)) },
+                onBack = { nav.popBackStack() },
+            )
+        }
         composable(Routes.HISTORY_RIDE) { entry ->
             HistoryDetailScreen(vm = vm, rideId = entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
         }
         composable(Routes.EDIT) { entry ->
             val id = entry.arguments?.getString("id") ?: Routes.NEW
-            EditorScreen(vm = vm, workoutId = id, onDone = { nav.popBackStack() })
+            EditorScreen(existing = vm.workouts.get(id), onSave = vm.workouts::save, onDone = { nav.popBackStack() })
         }
         composable(Routes.RIDE) { entry ->
             val id = entry.arguments?.getString("id") ?: Routes.FREE_RIDE
-            RideScreen(vm = vm, workoutId = id, onExit = { nav.popBackStack(Routes.HOME, inclusive = false) })
+            RideScreen(
+                vm = vm,
+                start = { vm.session.start(if (id == Routes.FREE_RIDE) null else vm.workouts.get(id)) },
+                onExit = { nav.popBackStack(Routes.HOME, inclusive = false) },
+            )
+        }
+        composable(Routes.RIDE_PLAN) { entry ->
+            val run = entry.arguments?.getString("run").orEmpty()
+            val date = entry.arguments?.getString("date").orEmpty()
+            // RIDE-20
+            RideScreen(vm = vm, start = { vm.startPlanDay(run, date) }, onExit = { nav.popBackStack(Routes.HOME, inclusive = false) })
+        }
+        composable(Routes.PLAN) { entry ->
+            PlanDetailScreen(
+                vm = vm,
+                planId = entry.arguments?.getString("id").orEmpty(),
+                onBack = { nav.popBackStack() },
+                onEdit = { id -> vm.editPlan(vm.plans.get(id)); nav.navigate(Routes.PLAN_EDIT) },
+                onMakeAgain = { id -> nav.navigate(Routes.generate(id)) },
+                onRideDay = rideDay,
+                onPreview = { nav.navigate(Routes.PREVIEW) },
+            )
+        }
+        composable(Routes.PLAN_DRAFT) {
+            // PLAN-14: a generated plan, before it's saved.
+            PlanDetailScreen(
+                vm = vm,
+                planId = null,
+                onBack = { nav.popBackStack() },
+                onEdit = {},
+                onMakeAgain = {},
+                onRideDay = rideDay,
+                onPreview = { nav.navigate(Routes.PREVIEW) },
+                onChangeAnswers = { nav.popBackStack() },
+                onSaved = { id ->
+                    nav.popBackStack(Routes.HOME, inclusive = false)
+                    nav.navigate(Routes.plan(id))
+                },
+            )
+        }
+        composable(Routes.GENERATE) { entry ->
+            val from = entry.arguments?.getString("from")?.let { vm.plans.get(it)?.answers }
+            GeneratorScreen(vm = vm, from = from, onMade = { nav.navigate(Routes.PLAN_DRAFT) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.PREVIEW) {
+            WorkoutPreviewScreen(vm = vm, onRide = rideDay, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.PLAN_EDIT) {
+            PlanEditorScreen(
+                vm = vm,
+                onEditDay = { w, d, new -> nav.navigate(Routes.planWorkout(w, d, new)) },
+                onDone = { nav.popBackStack() },
+            )
+        }
+        composable(Routes.PLAN_WORKOUT) { entry ->
+            // PLAN-13: the workout editor on one day's own copy (PLAN-2).
+            val w = entry.arguments?.getString("week")?.toIntOrNull() ?: 0
+            val d = entry.arguments?.getString("day")?.toIntOrNull() ?: 0
+            val new = entry.arguments?.getString("new") == "true"
+            val existing = if (new) null else vm.planDraft.value?.weeks?.getOrNull(w)?.day(d)
+            EditorScreen(
+                existing = existing,
+                onSave = { workout -> vm.planDraft.value = vm.planDraft.value?.withDay(w, d, workout) },
+                onDone = { nav.popBackStack() },
+            )
         }
     }
 }

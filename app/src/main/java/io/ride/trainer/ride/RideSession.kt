@@ -36,6 +36,8 @@ enum class RideStatus { Idle, Running, Paused, Finished }
 
 data class RideState(
     val workout: Workout? = null,
+    /** RIDE-20: the plan day being ridden, if any. */
+    val plan: PlanRef? = null,
     val status: RideStatus = RideStatus.Idle,
     val segmentIndex: Int = 0,
     val segmentElapsedMs: Long = 0,
@@ -110,7 +112,7 @@ class RideSession(
     private var startKcal: Int? = null
     private var startedAt = 0L
 
-    fun start(workout: Workout?) {
+    fun start(workout: Workout?, plan: PlanRef? = null) {
         job?.cancel()
         _samples.value = emptyList()
         _summary.value = null
@@ -118,7 +120,11 @@ class RideSession(
         lastSampleSec = -1
         lastCountdownSec = -1
         startKcal = metrics().kcal
-        _state.value = RideState(workout = workout?.takeIf { it.segments.isNotEmpty() }, status = RideStatus.Running)
+        _state.value = RideState(
+            workout = workout?.takeIf { it.segments.isNotEmpty() },
+            plan = plan.takeIf { workout != null },
+            status = RideStatus.Running,
+        )
         lastTick = clock()
         job = scope.launch {
             while (isActive) {
@@ -209,6 +215,7 @@ class RideSession(
             id = UUID.randomUUID().toString(),
             startedAt = startedAt,
             workoutId = s.workout?.id,
+            plan = s.plan,
             summary = summarize(
                 workoutName = s.workout?.name ?: FREE_RIDE_NAME,
                 durationSec = durationSec,

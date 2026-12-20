@@ -2,8 +2,8 @@
 
 ## Tabs
 
-- **HOME-2** `[planned]` The app has four tab pages, left to right: **Home**, **Plans** (PLAN-11), **History**
-  (HIST-16) and **Devices** (BIKE-14). This replaces HIST-11 and HIST-14's layout; the separate Calendar
+- **HOME-2** `[impl, unverified]` The app has four tab pages, left to right: **Home**, **Plans** (PLAN-11), **Calendar**
+  (HIST-16) and **Devices** (BIKE-14). (The Calendar tab was called History until 2026-12-20.) This replaces HIST-11 and HIST-14's layout; the separate Calendar
   tab is merged into History. The tab row, swiping, highlighting and back behaviour are otherwise as HIST-11 and
   HIST-14 described: swiping moves one page, following the finger; tapping a tab animates to it; the system back
   gesture on any page but Home returns to Home; returning from a ride's detail screen lands on the page it was
@@ -11,7 +11,7 @@
 
 ## Home
 
-- **HOME-1** `[planned]` The Home page has three large actions, one above the other, and nothing else besides the
+- **HOME-1** `[impl, unverified]` The Home page has three large actions, one above the other, and nothing else besides the
   device status icons (BIKE-15):
   - **Free ride**: starts a free ride (RIDE-1) straight away.
   - **Workouts**: opens the Workouts screen (PROG-19), to choose one to ride or to manage them.

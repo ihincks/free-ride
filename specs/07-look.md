@@ -69,7 +69,7 @@ icon bar and Settings screen are not adopted (see LOOK-9).
   allows, split into one part per segment, its length proportional to the segment's duration, in the segment's zone
   colour (Line colour for a segment with no zone). Zone colours sit beside the state colours of LOOK-4 but don't
   replace them: an arrow's green/amber/red still says how close the rider is to target.
-- **LOOK-15** `[planned]` Plan day marks (PLAN-11): done is a filled Accent circle with a check; today an Accent
+- **LOOK-15** `[impl, unverified]` Plan day marks (PLAN-11): done is a filled Accent circle with a check; today an Accent
   bright ring; upcoming an Outline ring; missed a Muted text cross; rest a small Line dot.
 
 ## Motifs

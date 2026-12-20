@@ -67,7 +67,7 @@ import io.ride.trainer.ride.zoneCheck
 import kotlin.math.abs
 
 @Composable
-fun RideScreen(vm: AppViewModel, workoutId: String, onExit: () -> Unit) {
+fun RideScreen(vm: AppViewModel, start: () -> Unit, onExit: () -> Unit) {
     val state by vm.session.state.collectAsStateWithLifecycle()
     val summary by vm.session.summary.collectAsStateWithLifecycle()
     val samples by vm.session.samples.collectAsStateWithLifecycle()
@@ -76,10 +76,8 @@ fun RideScreen(vm: AppViewModel, workoutId: String, onExit: () -> Unit) {
     var confirmStop by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
-    LaunchedEffect(workoutId) {
-        if (vm.session.state.value.status == RideStatus.Idle) {
-            vm.session.start(if (workoutId == Routes.FREE_RIDE) null else vm.workouts.get(workoutId))
-        }
+    LaunchedEffect(Unit) {
+        if (vm.session.state.value.status == RideStatus.Idle) start()
     }
 
     // RIDE-3: keep the phone awake for the whole ride.
@@ -164,7 +162,7 @@ fun RideScreen(vm: AppViewModel, workoutId: String, onExit: () -> Unit) {
             title = { Text("Discard this ride?") },
             text = { Text("It won't be kept in history.") },
             confirmButton = {
-                DialogButton("Discard") { confirmDiscard = false; vm.history.delete(finished.id); done() }
+                DialogButton("Discard") { confirmDiscard = false; vm.deleteRide(finished.id); done() }
             },
             dismissButton = { DialogButton("Keep") { confirmDiscard = false } },
         )

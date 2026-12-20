@@ -33,6 +33,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import io.ride.trainer.data.DayState
+import io.ride.trainer.data.PlanDay
+import io.ride.trainer.data.PlanRun
+import io.ride.trainer.data.Zones
+import io.ride.trainer.data.state
+import io.ride.trainer.data.weekText
 import io.ride.trainer.data.monthGrid
 import io.ride.trainer.data.ridesByDay
 import java.time.DayOfWeek
@@ -47,11 +57,41 @@ import java.util.Locale
 private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy")
 private val selectedDayFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
 
-/** HIST-12, HIST-13. */
+/** HIST-16: the Calendar tab, with a List/Month toggle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
+fun HistoryTab(vm: AppViewModel, onOpen: (String) -> Unit, onRideDay: (runId: String, date: String) -> Unit, onPreview: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+            listOf("List" to false, "Month" to true).forEachIndexed { i, (label, month) ->
+                SegmentedButton(
+                    selected = vm.historyMonth == month,
+                    onClick = { vm.historyMonth = month },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                ) { Text(label) }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            if (vm.historyMonth) HistoryCalendarScreen(vm, onOpen, onRideDay, onPreview) else HistoryScreen(vm, onOpen)
+        }
+    }
+}
+
+/** A plan day on the calendar, with the run it belongs to (HIST-18). */
+private data class CalendarDay(val run: PlanRun, val day: PlanDay)
+
+/** HIST-12, HIST-13, HIST-17 to HIST-19. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistoryCalendarScreen(
+    vm: AppViewModel,
+    onOpen: (String) -> Unit,
+    onRideDay: (runId: String, date: String) -> Unit,
+    /** PLAN-23: shows [AppViewModel.preview]. */
+    onPreview: () -> Unit,
+) {
     val rides by vm.history.rides.collectAsStateWithLifecycle()
+    val runs by vm.plans.runs.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val thisMonth = YearMonth.from(today)
@@ -62,6 +102,15 @@ fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
     val selected = selectedEpochDay?.let(LocalDate::ofEpochDay)
 
     val byDay = remember(rides, zone) { ridesByDay(rides, zone) }
+    val active = remember(runs, today) { vm.plans.active(today) }
+    // HIST-18: every run's days; the active run wins if two share a date.
+    val planDays = remember(runs, active) {
+        val all = runs.filter { it.id != active?.id } + listOfNotNull(active)
+        all.flatMap { r -> r.days.map { it.localDate to CalendarDay(r, it) } }.toMap()
+    }
+    val events = remember(runs) { runs.mapNotNull { r -> r.event?.let(LocalDate::parse) }.toSet() }
+    // HIST-17: as far ahead as the active plan's last day.
+    val lastMonth = active?.days?.maxOfOrNull { it.localDate }?.let(YearMonth::from)?.takeIf { it > thisMonth } ?: thisMonth
     val grid = remember(month) { monthGrid(month, DayOfWeek.MONDAY) }
 
     Scaffold { pad ->
@@ -79,7 +128,7 @@ fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { monthIndex += 1 }, enabled = month < thisMonth) { Text("›") }
+                    TextButton(onClick = { monthIndex += 1 }, enabled = month < lastMonth) { Text("›") }
                 }
             }
             item {
@@ -100,9 +149,15 @@ fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                     week.forEach { day ->
                         Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp), contentAlignment = Alignment.Center) {
                             if (day != null) {
+                                val planned = planDays[day]
+                                val state = planned?.day?.state(today)
                                 DayCell(
                                     day = day,
                                     hasRides = byDay.containsKey(day),
+                                    scheduledZone = if (planned != null && (state == DayState.Today || state == DayState.Upcoming))
+                                        Zones.hardest(planned.day.workout.segments) ?: 0 else null,
+                                    missed = state == DayState.Missed,
+                                    event = day in events,
                                     isToday = day == today,
                                     isSelected = day == selected,
                                     onClick = { selectedEpochDay = day.toEpochDay() },
@@ -121,7 +176,40 @@ fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
                 )
             }
             val dayRides = selected?.let { byDay[it] }.orEmpty()
-            if (selected != null && dayRides.isEmpty()) {
+            // HIST-19: the day's scheduled workout above its rides.
+            val planned = selected?.let { planDays[it] }
+            if (planned != null) {
+                item {
+                    val st = planned.day.state(today)
+                    RideCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            PlanDayRow(
+                                whenText = when (st) {
+                                    DayState.Done -> "Done"
+                                    DayState.Today -> "Today"
+                                    DayState.Upcoming -> "Coming up"
+                                    DayState.Missed -> "Missed"
+                                },
+                                workout = planned.day.workout,
+                                state = st,
+                                subtitle = planned.run.planName + " · " + planned.run.weekText(planned.day.week),
+                                // Only the active plan's days can be ridden; ended plans' days are a record.
+                                onRide = if (!planned.day.done && planned.run.id == active?.id)
+                                    ({ onRideDay(planned.run.id, planned.day.date) }) else null,
+                                onClick = {
+                                    vm.preview.value = AppViewModel.Preview(
+                                        planned.day.workout, planned.run.id.takeIf { it == active?.id }, planned.day.date,
+                                    )
+                                    onPreview()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            // HIST-19: a day still to come with a workout doesn't need "no rides".
+            val upcoming = selected != null && planned != null && !selected.isBefore(today)
+            if (selected != null && dayRides.isEmpty() && !upcoming) {
                 item {
                     Text("No rides on this day.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -132,7 +220,17 @@ fun HistoryCalendarScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun DayCell(day: LocalDate, hasRides: Boolean, isToday: Boolean, isSelected: Boolean, onClick: () -> Unit) {
+private fun DayCell(
+    day: LocalDate,
+    hasRides: Boolean,
+    /** HIST-18: a workout still to ride: its hardest zone (0 for none), for the ring's colour. */
+    scheduledZone: Int?,
+    missed: Boolean,
+    event: Boolean,
+    isToday: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     // Rings sit outside the fill, with a gap, so they show on filled days too.
     val ring = when {
@@ -142,6 +240,7 @@ private fun DayCell(day: LocalDate, hasRides: Boolean, isToday: Boolean, isSelec
     }
     var m = Modifier.fillMaxSize().then(ring).padding(4.dp).clip(CircleShape)
     if (hasRides) m = m.background(colors.primary) // HIST-12
+    else if (scheduledZone != null) m = m.border(2.dp, if (scheduledZone > 0) ZoneColors.of(scheduledZone) else colors.outline, CircleShape) // HIST-18
     m = m.clickable(onClick = onClick) // HIST-13: any day can be selected
     Box(m, contentAlignment = Alignment.Center) {
         Text(
@@ -149,5 +248,13 @@ private fun DayCell(day: LocalDate, hasRides: Boolean, isToday: Boolean, isSelec
             style = MaterialTheme.typography.bodyLarge,
             color = if (hasRides) colors.onPrimary else colors.onSurface,
         )
+        if (missed && !hasRides) {
+            Text("×", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.BottomCenter))
+        }
+        if (event) {
+            Text("⚑", style = MaterialTheme.typography.labelSmall, color = Palette.accentBright,
+                modifier = Modifier.align(Alignment.TopEnd))
+        }
     }
 }

@@ -246,6 +246,13 @@ private fun ChartTitle(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** PLAN-23: a workout's terrain on its own, as before a ride: no marker, no other charts. */
+@Composable
+fun WorkoutTerrain(segments: List<Segment>, modifier: Modifier) {
+    val spans = remember(segments) { spans(segments) }
+    TerrainChart(spans, emptyList(), segments.sumOf { it.durationSec }, null, chartPalette(), null, 24.dp, modifier)
+}
+
 /** RIDE-17: climbs, flats and descents, styled as a landscape cross-section. */
 @Composable
 private fun TerrainChart(

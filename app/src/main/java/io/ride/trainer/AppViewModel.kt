@@ -8,7 +8,16 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.ride.trainer.data.Plan
+import io.ride.trainer.data.Workout
 import io.ride.trainer.data.heldMaxHeartRate
+import io.ride.trainer.ride.PlanRef
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.LocalDate
+import java.time.ZoneId
 import io.ride.trainer.ride.LiveMetrics
 import io.ride.trainer.ride.RideSession
 import io.ride.trainer.ride.isFresh
@@ -27,6 +36,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val workouts = ride.workouts
     val history = ride.history
     val settings = ride.settings
+    val plans = ride.plans
+
+    /** Today in the phone's time zone, for plan days (PLAN-5). */
+    fun today(): LocalDate = LocalDate.now(ZoneId.systemDefault())
+
+    /** A plan being made or edited, shared by the generator, plan editor and workout editor (PLAN-13, PLAN-14). */
+    val planDraft = MutableStateFlow<Plan?>(null)
+    /** The plan as it was when editing began, or null for a new one (PLAN-13). */
+    var planDraftOriginal: Plan? = null
+
+    /** PLAN-13: starts editing [plan] (null: a new plan with one empty week). */
+    fun editPlan(plan: Plan?) {
+        planDraftOriginal = plan
+        planDraft.value = plan ?: Plan()
+    }
+
+    /** PLAN-23: the workout being previewed, and the active plan day it's scheduled for, if any. */
+    data class Preview(val workout: Workout, val runId: String? = null, val date: String? = null)
+    val preview = MutableStateFlow<Preview?>(null)
+
+    /** HIST-16: List or Month, remembered while the app runs. Month first. */
+    var historyMonth by mutableStateOf(true)
     val bike = ride.bike
     val heartRate = ride.heartRate
 
@@ -50,7 +81,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
         }
         override fun finished() { tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 800) }
-    }, onFinished = { record, track -> history.add(record, track) }, maxHr = { settings.maxHr.value })
+    }, onFinished = { record, track ->
+        history.add(record, track)
+        // PLAN-5: a ride from a plan day counts for it if long enough.
+        record.plan?.let { p -> plans.onRideSaved(p.runId, LocalDate.parse(p.date), record.id, record.summary.durationSec) }
+    }, maxHr = { settings.maxHr.value })
+
+    /** HIST-2, HIST-9; PLAN-5: a deleted ride stops counting for its plan day. */
+    fun deleteRide(id: String) {
+        history.delete(id)
+        plans.onRideDeleted(id)
+    }
+
+    /** RIDE-20: rides a scheduled plan day. */
+    fun startPlanDay(runId: String, date: String) {
+        val run = plans.run(runId) ?: return
+        val day = run.day(LocalDate.parse(date)) ?: return
+        session.start(day.workout, PlanRef(run.planId, run.id, day.date))
+    }
 
     /** HR-10: the highest heart rate held for 10 s in any saved ride, or null if none has heart rate. */
     suspend fun suggestedMaxHr(): Int? = withContext(Dispatchers.IO) {

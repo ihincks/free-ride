@@ -4,7 +4,7 @@
 
 - **RIDE-1** `[impl, unverified]` A ride is started from a program or as a free ride. A program with no segments
   runs as a free ride.
-- **RIDE-20** `[planned]` A ride can also be started from a training plan's scheduled day (PLAN-11).
+- **RIDE-20** `[impl, unverified]` A ride can also be started from a training plan's scheduled day (PLAN-11).
   It rides the plan's copy of that day's workout and remembers which plan day it belongs to (HIST-1).
   A free ride is called **Free ride** in the UI (it used to be "Just ride"), and is saved under that name.
 - **RIDE-2** `[impl, unverified]` During a ride the rider can pause, resume and stop, with small buttons at the top of

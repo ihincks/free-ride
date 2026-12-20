@@ -49,7 +49,7 @@ schedules of workouts are **training plans** (08-plans.md).
 - ~~**PROG-7** The home screen lists all programs with name, total duration and segment count.
   Each program can be ridden, edited, duplicated or deleted.~~ *Replaced by PROG-19 (2026-12-20): the home
   screen became three actions (HOME-1), and the list moved to its own screen.*
-- **PROG-19** `[planned]` The **Workouts** screen, opened from home (HOME-1), lists all workouts with name,
+- **PROG-19** `[impl, unverified]` The **Workouts** screen, opened from home (HOME-1), lists all workouts with name,
   total duration and a small bar showing the shape of its zones (LOOK-14). Each workout can be ridden,
   edited, duplicated or deleted, and there's a **New workout** button. It has a Back button to home.
 - **PROG-8** `[impl, unverified]` Deleting a workout asks for confirmation.

@@ -41,6 +41,10 @@ data class RideSummary(
     val inTargetZoneSec: Int? = null,
 )
 
+/** RIDE-20: a scheduled plan day: the plan, the run of it (PLAN-4) and the date (ISO) it was scheduled for. */
+@Serializable
+data class PlanRef(val planId: String, val runId: String, val date: String)
+
 /** A saved ride's entry in the history index (HIST-3). */
 @Serializable
 data class RideRecord(
@@ -50,6 +54,8 @@ data class RideRecord(
     /** Stored as "programId" (PROG-17). */
     @SerialName("programId") val workoutId: String? = null,
     val summary: RideSummary,
+    /** HIST-15, RIDE-20: the plan day this ride was started from, if any. */
+    val plan: PlanRef? = null,
 )
 
 /**
