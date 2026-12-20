@@ -198,7 +198,12 @@ fun RideNavHost() {
             GeneratorScreen(vm = vm, from = from, onMade = { nav.navigate(Routes.PLAN_DRAFT) }, onBack = { nav.popBackStack() })
         }
         composable(Routes.PREVIEW) {
-            WorkoutPreviewScreen(vm = vm, onRide = rideDay, onBack = { nav.popBackStack() })
+            WorkoutPreviewScreen(
+                vm = vm,
+                onRide = rideDay,
+                onRideWorkout = { nav.navigate(Routes.ride(it)) }, // HOME-5
+                onBack = { nav.popBackStack() },
+            )
         }
         composable(Routes.PLAN_EDIT) {
             PlanEditorScreen(

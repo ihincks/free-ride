@@ -35,8 +35,12 @@
 - **HOME-4** `[impl, unverified]` The **workouts section** has the heading "Start a one-off workout" (LOOK-10). First comes **Just ride**, which starts a free
   ride (RIDE-1; called "Free ride" until 2026-12-20). It looks like the workout rows, with "No set workout · ride as
   long as you like" under its name, no zone bar, and only a **Ride** button; tapping it anywhere also starts the
-  ride. Then every workout with name, total duration and segment count, and a zone bar (LOOK-14). Each workout can be ridden (tapping the row, or its **Ride** button),
+  ride. Then every workout with name, total duration and segment count, and a zone bar (LOOK-14). Each workout can be ridden (its **Ride** button; until 2026-12-20 tapping the row did this too, now HOME-5),
   edited (**Edit**), duplicated or deleted (from its ⋮ menu; PROG-8, PROG-9). Under the list are two tertiary buttons (LOOK-7),
   one above the other: **New workout format**, which opens the editor on a new workout (PROG-14), and
   **Restore starter workouts** (PROG-6). (New workout was a secondary button beside the heading until 2026-12-20;
   it's named "workout format" so it doesn't read as starting a ride.) This replaces the separate Workouts screen (PROG-19).
+- **HOME-5** `[impl, unverified]` Tapping a workout row anywhere other than its buttons opens its **workout preview**
+  (PLAN-23), so it can be looked at without starting a ride. The preview has a **Ride** button that starts the
+  workout as its row's Ride button does (RIDE-1). Only the Ride buttons start a ride. Just ride isn't affected:
+  it has no workout to preview, so tapping it anywhere still starts a free ride.

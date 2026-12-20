@@ -47,7 +47,12 @@ import java.time.LocalDate
 /** PLAN-23: a workout seen in advance: when it's scheduled, its terrain, and its segments. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WorkoutPreviewScreen(vm: AppViewModel, onRide: (runId: String, date: String) -> Unit, onBack: () -> Unit) {
+fun WorkoutPreviewScreen(
+    vm: AppViewModel,
+    onRide: (runId: String, date: String) -> Unit,
+    onRideWorkout: (workoutId: String) -> Unit,
+    onBack: () -> Unit,
+) {
     val preview by vm.preview.collectAsStateWithLifecycle()
     val runs by vm.plans.runs.collectAsStateWithLifecycle()
     val maxHr by vm.settings.maxHr.collectAsStateWithLifecycle()
@@ -94,6 +99,8 @@ fun WorkoutPreviewScreen(vm: AppViewModel, onRide: (runId: String, date: String)
                     )
                     day?.let(::movedFrom)?.let { Text(it, color = muted) }
                     if (day?.done == true) Text("Done", color = Palette.accentBright)
+                    // HOME-5: a one-off workout from Home.
+                    if (p.oneOff) Button(onClick = { onRideWorkout(w.id) }) { Text("Ride") }
                     if (run != null && day != null && !day.done) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onRide(run.id, day.key) }) { Text("Ride") }

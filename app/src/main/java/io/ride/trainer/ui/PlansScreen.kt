@@ -73,6 +73,7 @@ fun PlansScreen(
     val active = remember(runs, today) { vm.plans.active(today) }
     val finished = remember(runs, today) { vm.plans.justFinished(today) }
     var confirmEnd by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     var newMenu by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -132,7 +133,7 @@ fun PlansScreen(
                     }
                 }
             }
-            item { TextButton(onClick = { vm.plans.restoreStarters() }) { Text("Restore starter plans") } }
+            item { TextButton(onClick = { confirmRestore = true }) { Text("Restore starter plans") } }
         }
     }
 
@@ -143,6 +144,17 @@ fun PlansScreen(
             text = { Text("Its upcoming workouts are taken off the calendar. Past days stay as a record.") },
             confirmButton = { DialogButton("End plan") { confirmEnd = false; vm.plans.end(vm.today()) } },
             dismissButton = { DialogButton("Keep going") { confirmEnd = false } },
+        )
+    }
+
+    // PLAN-29
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Restore starter plans?") },
+            text = { Text("This adds back any starter plan that's missing. Your other plans and the active plan aren't changed.") },
+            confirmButton = { DialogButton("Restore") { confirmRestore = false; vm.plans.restoreStarters() } },
+            dismissButton = { DialogButton("Cancel") { confirmRestore = false } },
         )
     }
 }

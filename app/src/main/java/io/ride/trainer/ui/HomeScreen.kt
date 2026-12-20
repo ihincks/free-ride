@@ -78,6 +78,7 @@ fun HomeScreen(
     val today = vm.today()
     val run = remember(runs, today) { vm.plans.active(today) }
     var confirmDelete by remember { mutableStateOf<Workout?>(null) }
+    var confirmRestore by remember { mutableStateOf(false) }
 
     Scaffold { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -108,11 +109,19 @@ fun HomeScreen(
                 }
                 // HOME-4: a free ride (RIDE-1), first in the list.
                 item {
-                    WorkoutCard(FREE_RIDE_NAME, "No set workout · ride as long as you like", segments = null, onRide = onFreeRide)
+                    WorkoutCard(
+                        FREE_RIDE_NAME, "No set workout · ride as long as you like", segments = null,
+                        onClick = onFreeRide, onRide = onFreeRide,
+                    )
                 }
                 items(workouts, key = { it.id }) { p ->
                     WorkoutRow(
                         workout = p,
+                        // HOME-5: the row previews; only Ride rides.
+                        onOpen = {
+                            vm.preview.value = AppViewModel.Preview(p, oneOff = true)
+                            onPreview()
+                        },
                         onRide = { onRide(p.id) },
                         onEdit = { onEdit(p.id) },
                         onDuplicate = { vm.workouts.duplicate(p.id) },
@@ -122,7 +131,7 @@ fun HomeScreen(
                 item {
                     Column {
                         TextButton(onClick = { onEdit(Routes.NEW) }) { Text("New workout format") }
-                        TextButton(onClick = { vm.workouts.restoreDefaults() }) { Text("Restore starter workouts") }
+                        TextButton(onClick = { confirmRestore = true }) { Text("Restore starter workouts") }
                     }
                 }
             }
@@ -141,6 +150,17 @@ fun HomeScreen(
                 DialogButton("Delete") { vm.workouts.delete(p.id); confirmDelete = null }
             },
             dismissButton = { DialogButton("Cancel") { confirmDelete = null } },
+        )
+    }
+
+    // PROG-22
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Restore starter workouts?") },
+            text = { Text("This adds back any starter workout that's missing. Your other workouts aren't changed.") },
+            confirmButton = { DialogButton("Restore") { confirmRestore = false; vm.workouts.restoreDefaults() } },
+            dismissButton = { DialogButton("Cancel") { confirmRestore = false } },
         )
     }
 }
@@ -280,6 +300,7 @@ private fun StatusChip(icon: ImageVector, color: Color, device: String, word: St
 @Composable
 private fun WorkoutRow(
     workout: Workout,
+    onOpen: () -> Unit,
     onRide: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -290,6 +311,7 @@ private fun WorkoutRow(
         name = workout.name,
         line = "${formatDuration(workout.totalSec)} · ${workout.segments.size} segments",
         segments = workout.segments,
+        onClick = onOpen,
         onRide = onRide,
     ) {
         TextButton(onClick = onEdit) { Text("Edit") }
@@ -303,16 +325,20 @@ private fun WorkoutRow(
     }
 }
 
-/** HOME-4: one ridable row: name, a line under it, the zone bar if it has [segments], any [actions], and Ride. */
+/**
+ * HOME-4: one ridable row: name, a line under it, the zone bar if it has [segments], any [actions], and Ride.
+ * Tapping the row does [onClick]: a preview for a workout (HOME-5), a free ride for Just ride.
+ */
 @Composable
 private fun WorkoutCard(
     name: String,
     line: String,
     segments: List<Segment>?,
+    onClick: () -> Unit,
     onRide: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    RideCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onRide)) {
+    RideCard(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)

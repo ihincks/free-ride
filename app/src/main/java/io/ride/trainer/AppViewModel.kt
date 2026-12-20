@@ -52,8 +52,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         planDraft.value = plan ?: Plan()
     }
 
-    /** PLAN-23: the workout being previewed, and the active plan day it's scheduled for, if any ([key]: PLAN-28). */
-    data class Preview(val workout: Workout, val runId: String? = null, val key: String? = null)
+    /**
+     * PLAN-23: the workout being previewed, and the active plan day it's scheduled for, if any ([key]: PLAN-28).
+     * [oneOff]: a saved workout opened from Home, ridable as a one-off (HOME-5).
+     */
+    data class Preview(val workout: Workout, val runId: String? = null, val key: String? = null, val oneOff: Boolean = false)
     val preview = MutableStateFlow<Preview?>(null)
 
     /** HIST-16: List or Month, remembered while the app runs. Month first. */

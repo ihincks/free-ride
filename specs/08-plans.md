@@ -88,6 +88,7 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   - its segments in order: name, length, zone with its name and bpm range (HR-9; no range without a max heart rate),
     and any resistance, cadence and power hints
   - a **Ride** button for a day of the active plan that isn't done (RIDE-20)
+  - a **Ride** button for a one-off workout opened from Home (HOME-5), which starts it as a one-off ride (RIDE-1)
 
   It has a Back button to where it was opened from.
 
@@ -193,6 +194,9 @@ The training ideas behind the generator are noted in *Background* at the end, fo
   - "Ease back in · 4 weeks": Tue, Thu, Sat, 2 hours
 
   "Restore starter plans" on the Plan tab adds back any starter whose name is missing, as PROG-6.
+- **PLAN-29** `[impl, unverified]` "Restore starter plans" (PLAN-22) asks first, as PROG-22: "Restore starter plans?",
+  saying it adds back any starter plan that's missing and doesn't change the rider's other plans or the active plan,
+  with **Restore** and **Cancel**.
 
 ## Background (not shown in the app)
 

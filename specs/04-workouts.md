@@ -43,6 +43,22 @@ schedules of workouts are **training plans** (08-plans.md).
   and cadence hints: warm-ups and cool-downs zone 1, Easy Spin 20's main part zone 2, Tempo 2×10's blocks zone 3,
   Climb Pyramid's climbs zone 3 rising to 4 at the top, Intervals 6×1's efforts zone 5 with zone 1 recoveries.
   Restoring starters (PROG-6) doesn't change a starter that's already there.
+- **PROG-21** `[impl, unverified]` Six more starters, each a well-studied interval format, come after the first four
+  (PROG-6) and get zones the same way (PROG-18). Each has a warm-up and cool-down at zone 1:
+  - **Norwegian 4×4**: 4 × 4 min at zone 5, with 3 min zone 2 active recoveries (Helgerud et al. 2007).
+  - **Tabata 2×8**: two sets of 8 × (20 s zone 5, 10 s zone 1), 4 min zone 1 between sets (Tabata et al. 1996).
+  - **Rønnestad 30/15**: 3 sets of 13 × (30 s zone 5, 15 s zone 1), 3 min zone 1 between sets
+    (Rønnestad et al. 2015).
+  - **Sweet Spot 3×10**: 3 × 10 min at zone 4, with 5 min zone 2 between.
+  - **Sprints 6×30**: 6 × 30 s all-out at zone 5, with 4 min zone 1 recoveries (Gibala et al. 2006).
+  - **Endurance 45**: 45 min, mostly zone 2, with 5 × 1 min high-cadence spin-ups (zone 2, light resistance,
+    110 rpm) spread through it.
+
+  Heart rate lags short efforts, so in the shortest formats (Tabata, 30/15, sprints) the zone is the intended
+  effort rather than a heart rate to reach. Riders with saved workouts get these through "Restore starter workouts".
+- **PROG-22** `[impl, unverified]` "Restore starter workouts" (PROG-6) asks first: "Restore starter workouts?", saying
+  it adds back any starter workout that's missing and doesn't change the rider's other workouts, with **Restore**
+  and **Cancel**. Cancel changes nothing.
 
 ## Managing workouts
 
