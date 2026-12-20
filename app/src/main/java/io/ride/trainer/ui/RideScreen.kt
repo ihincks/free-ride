@@ -133,7 +133,7 @@ fun RideScreen(vm: AppViewModel, start: () -> Unit, onExit: () -> Unit) {
                     )
                 }
             },
-            charts = { m -> RideCharts(segments, samples, endSec, { state.positionMs / 1000f }, liveContext, maxHr, m) },
+            charts = { m -> RideCharts(segments, samples, endSec, { state.positionMs / 1000f }, liveContext, maxHr, m, follow = finished == null) },
             controls = {
                 if (finished != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {

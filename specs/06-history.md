@@ -52,7 +52,8 @@
 - **HIST-8** `[impl, unverified]` Tapping a ride opens its detail screen. This shows the date and start time, the
   summary values, and the terrain, effort and heart rate charts (RIDE-17, RIDE-18), drawn from the
   saved samples without a position marker. Instead of live values, each line is labelled with its
-  name at its end. Like the ride screen, it fits portrait and
+  name at its end. The charts open on the whole ride and can be zoomed and panned (RIDE-25), with the
+  overview strip (RIDE-27); they don't follow anything (no RIDE-26), so they stay where they're left. Like the ride screen, it fits portrait and
   landscape without scrolling (RIDE-16).
 - **HIST-9** `[impl, unverified]` The detail screen can delete the ride, after confirmation, then returns to the list.
 - **HIST-12** `[impl, unverified]` The history calendar shows one month at a time as a grid of weeks starting on

@@ -148,3 +148,24 @@
     A sample's position is where the ride was in the program when it was taken.
   - In a free ride, the axis is ridden time, from 0 to 10 minutes or the elapsed time, whichever is
     longer, so it grows as the ride goes on.
+  The charts show a **window** onto this axis (RIDE-25 to RIDE-27), which is the whole axis unless it's
+  zoomed or following the ride.
+- **RIDE-25** `[impl, unverified]` **Zoom and pan.** Pinching the charts zooms the window in or out horizontally, around the point
+  between the fingers. Dragging pans it. Both move all three charts together. There are no scroll bars. The window
+  shows between 1 minute and the whole axis, and never goes past either end. Double-tapping the charts returns them
+  to the default view (RIDE-26 during a ride, the whole axis otherwise). The vertical scales stay those of the whole
+  ride, so they don't change while zooming or panning. Slab labels (RIDE-17) are fitted to the zoomed slabs, so
+  zooming in shows the labels of short segments.
+- **RIDE-26** `[impl, unverified]` **Following the ride.** During a ride the window is, by default, 10 minutes wide with the
+  current position (RIDE-17) three quarters of the way across: about 7½ minutes ridden and 2½ minutes of terrain
+  to come. It rolls along as the ride goes, and stops at the axis's ends, so near the start more is to come and
+  near the finish the finish flag stays in view. A ride whose axis is 10 minutes or shorter shows the whole axis.
+  In a free ride there's nothing to come, so the latest sample sits at the right edge once the ride passes
+  10 minutes. After a pinch or drag, the window stays where the rider left it, then goes back to following
+  10 seconds after the last touch, or at once on a double-tap (RIDE-25). When the ride finishes, the
+  charts show the whole axis, as for a saved ride.
+- **RIDE-27** `[impl, unverified]` **Overview strip.** Under the charts, in place of the old "0:00 … end" axis labels, a thin
+  strip shows the whole axis: the terrain's outline, small, with the window shown as a highlighted box and the
+  current position as a tick. To its left and right are the times at the window's start and end, lined up with
+  the plots' edges. Tapping or dragging on the strip moves the window there, centred on the touch, as a pan does
+  (RIDE-26: following resumes 10 seconds later).

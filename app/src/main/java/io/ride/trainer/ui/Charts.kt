@@ -1,6 +1,9 @@
 package io.ride.trainer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,19 +14,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -40,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -54,7 +66,9 @@ import androidx.compose.ui.unit.sp
 import io.ride.trainer.data.Segment
 import io.ride.trainer.data.Zones
 import io.ride.trainer.data.formatDuration
+import io.ride.trainer.ride.ChartWindow
 import io.ride.trainer.ride.LineRun
+import io.ride.trainer.ride.REFOLLOW_MS
 import io.ride.trainer.ride.RideSample
 import io.ride.trainer.ride.Span
 import io.ride.trainer.ride.chartRange
@@ -68,9 +82,12 @@ import io.ride.trainer.ride.spans
 import io.ride.trainer.ride.spreadLabels
 import io.ride.trainer.ride.terrainHeightAt
 import io.ride.trainer.ride.terrainRange
+import kotlinx.coroutines.delay
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** LOOK-5: one color per metric, and the terrain's landscape colors. */
@@ -103,6 +120,9 @@ private val BikeHalfWheelbase = 6.5.dp
 
 /** Width of the right-hand margin that holds live values (RIDE-8). */
 private val Gutter = 76.dp
+
+/** Horizontal padding inside a chart panel, either side of the plot and its margin. */
+private val PlotPad = 8.dp
 
 /** What live values need (RIDE-8, RIDE-9). Null for a saved ride, which shows none. */
 @Immutable
@@ -186,6 +206,8 @@ fun RideCharts(
     /** HR-8: for the heart-rate chart's zone bands (RIDE-24); null draws none. */
     maxHr: Int?,
     modifier: Modifier,
+    /** RIDE-26: whether the window follows [markerSec] (a ride in progress), rather than showing the whole axis. */
+    follow: Boolean = false,
 ) {
     val palette = chartPalette()
     val spans = remember(segments) { spans(segments) }
@@ -209,17 +231,136 @@ fun RideCharts(
         "Heart rate (" + listOfNotNull("$bpm bpm", live.heartRateSource).joinToString(" · ") + ")"
     }
     val gutter = Gutter
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TerrainChart(spans, samples, endSec, markerSec, palette, live, gutter, Modifier.weight(1.6f).fillMaxWidth())
-        SeriesChart("Effort", effort, segments, samples, endSec, axis = false, live, gutter, Modifier.weight(1.4f).fillMaxWidth())
-        SeriesChart(heartTitle, heart, segments, samples, endSec, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth(), bands)
-        // Lines up with the plots, which end where the live-value margin starts.
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp + gutter)) {
-            AxisLabel("0:00")
-            Spacer(Modifier.weight(1f))
-            AxisLabel(formatDuration(endSec))
+
+    // RIDE-25, RIDE-26: the window the rider has zoomed or panned to, or null for the default view.
+    // It starts over when the ride finishes, so the summary shows the whole ride.
+    var manual by remember(follow) { mutableStateOf<ChartWindow?>(null) }
+    val axisEnd = endSec.toFloat()
+    val window = (manual ?: if (follow && markerSec != null) ChartWindow.following(markerSec(), axisEnd) else ChartWindow.whole(axisEnd))
+        .clamped(axisEnd)
+    // RIDE-26: back to following 10 s after the last touch; each gesture step sets a new window, restarting this.
+    if (follow) LaunchedEffect(manual) {
+        if (manual != null) {
+            delay(REFOLLOW_MS)
+            manual = null
         }
     }
+    val currentWindow by rememberUpdatedState(window)
+    val currentAxisEnd by rememberUpdatedState(axisEnd)
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth()
+                // RIDE-25: pinch zooms around the fingers, drag pans; all three charts share the window.
+                .pointerInput(follow) {
+                    detectTransformGestures { centroid, pan, zoom, _ ->
+                        val plotLeft = PlotPad.toPx()
+                        val plotW = (size.width - 2 * plotLeft - gutter.toPx()).coerceAtLeast(1f)
+                        val focus = ((centroid.x - plotLeft) / plotW).coerceIn(0f, 1f)
+                        manual = currentWindow.zoomed(zoom, focus, currentAxisEnd).panned(-pan.x / plotW, currentAxisEnd)
+                    }
+                }
+                .pointerInput(follow) { detectTapGestures(onDoubleTap = { manual = null }) },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TerrainChart(spans, samples, endSec, window, markerSec, palette, live, gutter, Modifier.weight(1.6f).fillMaxWidth())
+            SeriesChart("Effort", effort, segments, samples, window, axis = false, live, gutter, Modifier.weight(1.4f).fillMaxWidth())
+            SeriesChart(heartTitle, heart, segments, samples, window, axis = true, live, gutter, Modifier.weight(1f).fillMaxWidth(), bands)
+        }
+        // RIDE-27: the window's start and end times line up with the plots, which end where the live-value margin
+        // starts. Between them, the whole ride in small.
+        Row(
+            Modifier.fillMaxWidth().padding(start = PlotPad, end = PlotPad + gutter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AxisLabel(formatDuration(window.startSec.roundToInt()))
+            Overview(
+                spans, samples, endSec, window, markerSec, palette,
+                onCentre = { sec -> manual = currentWindow.centredOn(sec, currentAxisEnd) },
+                Modifier.weight(1f).height(18.dp).padding(horizontal = 8.dp),
+            )
+            AxisLabel(formatDuration(window.endSec.roundToInt()))
+        }
+    }
+}
+
+/**
+ * RIDE-27: the whole axis in a thin strip: the terrain's outline, the window as a highlighted box, and the current
+ * position as a tick. Tapping or dragging centres the window on the touch.
+ */
+@Composable
+private fun Overview(
+    spans: List<Span>,
+    samples: List<RideSample>,
+    endSec: Int,
+    window: ChartWindow,
+    markerSec: (() -> Float)?,
+    palette: ChartPalette,
+    onCentre: (Float) -> Unit,
+    modifier: Modifier,
+) {
+    val workout = spans.isNotEmpty()
+    val corners = remember(spans, samples) { if (workout) workoutTerrain(spans) else rideTerrain(samples) }
+    val ridgePoints = remember(corners, endSec) { smoothTerrain(corners, endSec) }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val surface = MaterialTheme.colorScheme.surface
+    val strip = MaterialTheme.colorScheme.surfaceContainer
+    val shape = RoundedCornerShape(4.dp)
+    val centre by rememberUpdatedState(onCentre)
+    val end = max(endSec, 1).toFloat()
+    val currentEnd by rememberUpdatedState(end)
+
+    Spacer(
+        modifier.clip(shape).background(strip)
+            .pointerInput(Unit) { detectTapGestures(onTap = { centre(it.x / size.width * currentEnd) }) }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { centre(it.x / size.width * currentEnd) },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        centre(change.position.x / size.width * currentEnd)
+                    },
+                )
+            }
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val range = terrainRange(corners, endSec)
+                fun x(sec: Float) = sec / end * w
+                // A little room top and bottom, so the outline doesn't touch the strip's edges.
+                val inset = 2.dp.toPx()
+                fun y(v: Float) = h - inset - (v - range.start) / (range.endInclusive - range.start) * (h - 2 * inset)
+                val ridge = Path()
+                val ground = Path()
+                ridgePoints.forEachIndexed { i, (t, v) ->
+                    if (i == 0) { ridge.moveTo(x(t), y(v)); ground.moveTo(x(t), h) } else ridge.lineTo(x(t), y(v))
+                    ground.lineTo(x(t), y(v))
+                }
+                ground.lineTo(x(ridgePoints.lastOrNull()?.first ?: 0f), h)
+                ground.close()
+                val l = x(window.startSec)
+                val r = x(window.endSec)
+                val line = 1.dp.toPx()
+                onDrawBehind {
+                    drawPath(ground, palette.soilTop)
+                    drawPath(ridge, palette.grass, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    // Outside the window is dimmed; the window itself is outlined.
+                    drawRect(surface.copy(alpha = 0.55f), size = Size(l, h))
+                    drawRect(surface.copy(alpha = 0.55f), topLeft = Offset(r, 0f), size = Size(w - r, h))
+                    drawRoundRect(
+                        ink.copy(alpha = 0.8f),
+                        topLeft = Offset(l + line / 2, line / 2),
+                        size = Size(max(r - l - line, line), h - line),
+                        cornerRadius = CornerRadius(3.dp.toPx()),
+                        style = Stroke(line),
+                    )
+                    markerSec?.invoke()?.let { pos ->
+                        val mx = x(pos)
+                        drawLine(ink, Offset(mx, 0f), Offset(mx, h), strokeWidth = 1.5.dp.toPx())
+                    }
+                }
+            },
+    )
 }
 
 @Composable
@@ -236,7 +377,7 @@ private fun ChartFrame(
 ) {
     // LOOK-8: a panel with a thin edge.
     Box(modifier.clip(PanelShape).background(background).border(CardEdge, PanelShape)) {
-        content(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 4.dp))
+        content(Modifier.fillMaxSize().padding(start = PlotPad, end = PlotPad, top = 20.dp, bottom = 4.dp))
         Box(Modifier.padding(start = 10.dp, top = 3.dp)) { title() }
     }
 }
@@ -250,7 +391,8 @@ private fun ChartTitle(text: String) {
 @Composable
 fun WorkoutTerrain(segments: List<Segment>, modifier: Modifier) {
     val spans = remember(segments) { spans(segments) }
-    TerrainChart(spans, emptyList(), segments.sumOf { it.durationSec }, null, chartPalette(), null, 24.dp, modifier)
+    val end = segments.sumOf { it.durationSec }
+    TerrainChart(spans, emptyList(), end, ChartWindow.whole(end.toFloat()), null, chartPalette(), null, 24.dp, modifier)
 }
 
 /** RIDE-17: climbs, flats and descents, styled as a landscape cross-section. */
@@ -259,6 +401,8 @@ private fun TerrainChart(
     spans: List<Span>,
     samples: List<RideSample>,
     endSec: Int,
+    /** RIDE-25: the part of the axis shown across the plot. */
+    window: ChartWindow,
     markerSec: (() -> Float)?,
     palette: ChartPalette,
     live: LiveContext?,
@@ -282,9 +426,10 @@ private fun TerrainChart(
         Spacer(m.drawWithCache {
             val plotW = size.width - gutter.toPx()
             val h = size.height
-            val end = max(endSec, 1).toFloat()
+            // The vertical scale is the whole ride's, so it holds still while zooming and panning (RIDE-25).
             val range = terrainRange(corners, endSec)
-            fun x(sec: Float) = sec / end * plotW
+            // Ground past the window's end carries on into the margin, as it really is.
+            fun x(sec: Float) = window.fraction(sec) * plotW
             fun y(v: Float) = h - (v - range.start) / (range.endInclusive - range.start) * h
 
             val ridge = Path()
@@ -300,11 +445,13 @@ private fun TerrainChart(
             }
             // A program's ground carries on flat past the finish, across the margin the other charts keep for labels.
             val finish = if (workout) ridgePoints.lastOrNull()?.let { Offset(x(it.first), y(it.second)) } else null
+            // When zoomed, the finish may be past the right edge; the flat ground then starts out of view.
+            val groundEnd = finish?.let { max(size.width, it.x) } ?: x(ridgePoints.lastOrNull()?.first ?: 0f)
             finish?.let {
-                ridge.lineTo(size.width, it.y)
-                ground.lineTo(size.width, it.y)
+                ridge.lineTo(groundEnd, it.y)
+                ground.lineTo(groundEnd, it.y)
             }
-            ground.lineTo(if (finish != null) size.width else x(ridgePoints.lastOrNull()?.first ?: 0f), h)
+            ground.lineTo(groundEnd, h)
             ground.close()
 
             // The soil gradient runs from the highest point of the ridge down to the bottom.
@@ -323,12 +470,16 @@ private fun TerrainChart(
             }
 
             // Slab labels: "R45" over "3 min" if both fit under the ridge, else just the length, else nothing.
+            // A slab partly out of view is labelled within the part that shows (RIDE-25).
             val pad = 3.dp.toPx()
             val slabLabels = spans.flatMap { s ->
-                val l = x(s.startSec.toFloat())
-                val r = x(s.endSec.toFloat())
-                val lowestRidge = (ridgePoints.filter { it.first >= s.startSec && it.first <= s.endSec }.map { y(it.second) } +
-                    listOf(s.startSec, s.endSec).map { y(terrainHeightAt(ridgePoints, it.toFloat())) }).max()
+                val l = max(x(s.startSec.toFloat()), 0f)
+                val r = min(x(s.endSec.toFloat()), size.width)
+                if (r <= l) return@flatMap emptyList()
+                val from = window.at(l / plotW)
+                val to = window.at(r / plotW)
+                val lowestRidge = (ridgePoints.filter { it.first >= from && it.first <= to }.map { y(it.second) } +
+                    listOf(from, to).map { y(terrainHeightAt(ridgePoints, it)) }).max()
                 val room = h - pad - (lowestRidge + ridgeStroke.width + pad)
                 val lines = listOfNotNull(s.segment.targetResistance?.let { "R$it" } ?: s.segment.zone?.let { "Z$it" }, shortDuration(s.endSec - s.startSec))
                 val layouts = lines.map { measurer.measure(it, slabStyle) }
@@ -370,7 +521,7 @@ private fun TerrainChart(
                     // Tilt the bike along the ridge between where its two wheels touch, measured on screen so it
                     // matches what's drawn. The ridge is drawn flat past the finish, as terrainHeightAt reads it.
                     val halfBase = BikeHalfWheelbase.toPx()
-                    val dSec = halfBase / plotW * end
+                    val dSec = halfBase / plotW * window.spanSec
                     val rearY = y(terrainHeightAt(ridgePoints, pos - dSec))
                     val frontY = y(terrainHeightAt(ridgePoints, pos + dSec))
                     val theta = atan2(frontY - rearY, 2 * halfBase)
@@ -395,7 +546,8 @@ private fun SeriesChart(
     series: List<Series>,
     segments: List<Segment>,
     samples: List<RideSample>,
-    endSec: Int,
+    /** RIDE-25: the part of the axis shown across the plot. */
+    window: ChartWindow,
     axis: Boolean,
     live: LiveContext?,
     gutter: Dp,
@@ -424,8 +576,7 @@ private fun SeriesChart(
         Spacer(m.drawWithCache {
             val plotW = size.width - gutter.toPx()
             val h = size.height
-            val end = max(endSec, 1).toFloat()
-            fun x(sec: Int) = sec / end * plotW
+            fun x(sec: Int) = window.fraction(sec.toFloat()) * plotW
             fun y(r: IntRange, v: Int) = h - (v - r.first).toFloat() / (r.last - r.first) * h
             val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             val last = samples.lastOrNull()
@@ -509,31 +660,38 @@ private fun SeriesChart(
             } else null
 
             val bandRange = ranges.firstOrNull()
+            // Lines and bands stay over the plot, leaving the margin to the labels (RIDE-8); the slack lets a head
+            // at the plot's edge show whole.
+            val slack = 5.dp.toPx()
             onDrawBehind {
-                if (bandRange != null) bands.forEach { b ->
-                    val top = y(bandRange, b.bpm.last).coerceIn(0f, h)
-                    val bot = y(bandRange, b.bpm.first).coerceIn(0f, h)
-                    drawRect(
-                        b.color.copy(alpha = 0.16f),
-                        topLeft = Offset(x(b.startSec), top),
-                        size = Size(x(b.endSec) - x(b.startSec), bot - top),
-                    )
-                }
                 axisLabels?.forEach { (lay, atTop) ->
                     drawText(lay, topLeft = Offset(2.dp.toPx(), if (atTop) 0f else h - lay.size.height))
                 }
-                lines.forEach { line ->
-                    line.area?.let {
-                        drawPath(it, Brush.verticalGradient(listOf(line.color.copy(alpha = 0.4f), line.color.copy(alpha = 0.03f)), 0f, h))
+                clipRect(left = -slack, right = plotW + slack) {
+                    if (bandRange != null) bands.forEach { b ->
+                        val top = y(bandRange, b.bpm.last).coerceIn(0f, h)
+                        val bot = y(bandRange, b.bpm.first).coerceIn(0f, h)
+                        drawRect(
+                            b.color.copy(alpha = 0.16f),
+                            topLeft = Offset(x(b.startSec), top),
+                            size = Size(x(b.endSec) - x(b.startSec), bot - top),
+                        )
                     }
-                    drawPath(line.dashed, line.color.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx(), pathEffect = dashes))
-                    drawPath(line.solid, line.color, style = stroke)
-                    line.dots.forEach { drawCircle(line.color, radius = 2.dp.toPx(), center = it) }
-                    line.head?.let { drawHead(it, line.color, surface) }
+                    lines.forEach { line ->
+                        line.area?.let {
+                            drawPath(it, Brush.verticalGradient(listOf(line.color.copy(alpha = 0.4f), line.color.copy(alpha = 0.03f)), 0f, h))
+                        }
+                        drawPath(line.dashed, line.color.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx(), pathEffect = dashes))
+                        drawPath(line.solid, line.color, style = stroke)
+                        line.dots.forEach { drawCircle(line.color, radius = 2.dp.toPx(), center = it) }
+                        line.head?.let { drawHead(it, line.color, surface) }
+                    }
                 }
                 layouts.forEachIndexed { i, lay ->
                     if (!series[i].labelled) return@forEachIndexed
-                    val lx = (anchors[i].x + gap).coerceAtMost(size.width - lay.size.width)
+                    // A head panned out of view keeps its label in the margin, at the line's latest height (RIDE-25).
+                    val ax = anchors[i].x.takeIf { it in 0f..plotW } ?: plotW
+                    val lx = (ax + gap).coerceAtMost(size.width - lay.size.width)
                     drawText(lay, topLeft = Offset(lx, centers[i] - lay.size.height / 2f))
                 }
             }
