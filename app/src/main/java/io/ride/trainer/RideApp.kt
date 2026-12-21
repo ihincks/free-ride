@@ -33,5 +33,8 @@ class RideApp : Application() {
         history = RideHistory(filesDir) { msg, e -> Log.e("RideHistory", msg, e) }
         bike = BikeConnection(this)
         heartRate = HeartRateSensor(this)
+        // PLAN-33: the reminder's alarm is set again whenever the app starts, in case it was lost.
+        Reminders.createChannel(this)
+        Reminders.schedule(this)
     }
 }

@@ -14,8 +14,11 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.navigation.compose.rememberNavController
 import io.ride.trainer.AppViewModel
+import io.ride.trainer.ride.RideStatus
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -64,6 +68,19 @@ fun RideNavHost() {
     val nav = rememberNavController()
     val vm: AppViewModel = viewModel()
     val rideDay: (String, String) -> Unit = { run, key -> nav.navigate(Routes.ridePlan(run, key)) }
+    // PLAN-32: a tapped reminder opens the day's preview, or Home.
+    val reminderTap by vm.reminderTap.collectAsState()
+    var toHome by remember { mutableStateOf(false) }
+    LaunchedEffect(reminderTap) {
+        val tap = reminderTap ?: return@LaunchedEffect
+        vm.reminderTap.value = null
+        // A ride in progress isn't left for the reminder.
+        val status = vm.session.state.value.status
+        if (status == RideStatus.Running || status == RideStatus.Paused) return@LaunchedEffect
+        val preview = vm.openReminder(tap)
+        nav.popBackStack(Routes.HOME, inclusive = false)
+        if (preview) nav.navigate(Routes.PREVIEW) else toHome = true
+    }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             // HOME-2: home, plans, history and devices are side-by-side pages.
@@ -73,6 +90,7 @@ fun RideNavHost() {
             var panel by rememberSaveable { mutableStateOf(DevicePanel.Bike) }
             val toDevices: (DevicePanel) -> Unit = { panel = it; scope.launch { pager.animateScrollToPage(DEVICES_PAGE) } }
             BackHandler(enabled = pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
+            LaunchedEffect(toHome) { if (toHome) { pager.scrollToPage(0); toHome = false } } // PLAN-32
             Scaffold(
                 topBar = {
                     // HOME-2: tabs name the pages and replace their title bars. LOOK-9, LOOK-11: over the skyline.

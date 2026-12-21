@@ -28,6 +28,11 @@
   (`BODY_SENSORS` up to API 35, `health.READ_HEART_RATE` on API 36+) when the rider tapped Start.
 - **PLAT-7** `[planned]` On phones that aggressively stop background apps (Samsung in particular), the app
   **should** tell the rider how to exempt Ride from battery optimization if the bike link keeps dropping.
+- **PLAT-10** `[impl, unverified]` For the morning reminder (PLAN-30 to PLAN-33), the phone app declares `POST_NOTIFICATIONS`,
+  asked for only when the rider turns the reminder on (never at launch); `USE_EXACT_ALARM`, granted at install,
+  so the reminder comes on time when the phone is idle (Play's policy limits that permission to alarm and calendar
+  apps, but it doesn't apply to a sideloaded app, PLAT-9); and `RECEIVE_BOOT_COMPLETED`, to set the reminder again
+  after a restart. If exact alarms aren't allowed anyway, the reminder still comes, possibly some minutes late.
 
 ## Build
 

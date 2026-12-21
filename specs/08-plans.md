@@ -115,6 +115,30 @@ The training ideas behind the generator are noted in *Background* at the end, fo
 - **PLAN-28** `[impl]` A ride started from a plan day (RIDE-20) remembers the day by the date it was planned on, so it
   counts for the right day even after the day is moved. Rides saved before PLAN-24 still count for their days.
 
+## Morning reminder
+
+- **PLAN-30** `[impl, unverified]` The Plan tab (PLAN-11) has a **Morning reminder** row, below the active plan card (or the
+  finished card) and above Saved plans, shown whether or not a plan is active. It has a switch, off at first, and the
+  reminder time, 7:00 at first, in the phone's 12- or 24-hour format. Tapping the time opens a time picker. Turning
+  the switch on asks for notification permission (PLAT-10) if Ride doesn't have it. If notifications are blocked,
+  the switch stays as it is and the row says "Notifications are off for Ride in Android settings."
+- **PLAN-31** `[impl, unverified]` Each day at the reminder time, if the reminder is on and the active plan has workouts on
+  today's date that aren't done (PLAN-5, PLAN-25), Ride posts one notification:
+  - one workout: title "Today: <workout name>", text "<length> · Week 3 of 8 · Building" (PLAN-11's week text)
+  - several: title "Today: <n> workouts", text each one's name and length, e.g. "Tempo 45 min, Easy ride 30 min"
+
+  There is no notification on a rest day, with no active plan, or once today's workouts are all done. Missed days
+  never get one. The notification goes away once today's workouts are all done (by a ride counting for them, PLAN-5).
+- **PLAN-32** `[impl, unverified]` Tapping the notification opens Ride and removes the notification. With one workout, it
+  opens that day's workout preview (PLAN-23), with its Ride button. With several, it opens Home (HOME-3), which lists
+  each. If by then the day is done, has moved off today (PLAN-24), or the plan has ended, it opens Home.
+  During a ride, it just brings Ride to the front, leaving the ride as it is.
+- **PLAN-33** `[impl, unverified]` Whether to remind, and what to say, is worked out when the reminder time comes, from the
+  plan as it is then. Starting, editing or ending a plan and moving days need no other step. The reminder keeps
+  working after the phone restarts, the app is updated, or the time or time zone changes, and comes at the set
+  time to within about a minute, also when the phone is idle. If the phone is off at the reminder time, no late
+  reminder comes that day.
+
 ## Generator
 
 - **PLAN-14** `[impl, unverified]` **Make a plan for me** asks, on one screen:

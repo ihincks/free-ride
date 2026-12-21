@@ -1,5 +1,9 @@
 package io.ride.trainer.ui
 
+import android.Manifest
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +26,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -34,10 +41,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
+import io.ride.trainer.Reminders
 import io.ride.trainer.data.Goal
 import io.ride.trainer.data.Plan
 import io.ride.trainer.data.PlanDay
@@ -48,6 +58,8 @@ import io.ride.trainer.data.state
 import io.ride.trainer.data.weekRows
 import io.ride.trainer.data.weekText
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 /** PLAN-11: "8 weeks · 3 a week · 3 h a week". */
 private fun planSummary(p: Plan): String = listOf(
@@ -102,6 +114,7 @@ fun PlansScreen(
                     }
                 }
             }
+            item { ReminderRow(vm) } // PLAN-30
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Saved plans", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -155,6 +168,63 @@ fun PlansScreen(
             text = { Text("This adds back any starter plan that's missing. Your other plans and the active plan aren't changed.") },
             confirmButton = { DialogButton("Restore") { confirmRestore = false; vm.plans.restoreStarters() } },
             dismissButton = { DialogButton("Cancel") { confirmRestore = false } },
+        )
+    }
+}
+
+/** PLAN-30: the morning reminder's switch and time. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderRow(vm: AppViewModel) {
+    val context = LocalContext.current
+    val on by vm.settings.reminderOn.collectAsStateWithLifecycle()
+    val minutes by vm.settings.reminderMinutes.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(Reminders.allowed(context)) }
+    var denied by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    // Notifications can be turned on or off in Android settings while Ride is in the background.
+    LifecycleResumeEffect(Unit) {
+        allowed = Reminders.allowed(context)
+        onPauseOrDispose {}
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        allowed = Reminders.allowed(context)
+        if (granted && allowed) vm.setReminderOn(true) else denied = true
+    }
+    val is24 = DateFormat.is24HourFormat(context)
+    val time = LocalTime.of(minutes / 60, minutes % 60).format(DateTimeFormatter.ofPattern(if (is24) "H:mm" else "h:mm a"))
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    RideCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Morning reminder", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { picking = true }) { Text(time) }
+                Switch(
+                    checked = on,
+                    onCheckedChange = { turnOn ->
+                        when {
+                            !turnOn -> vm.setReminderOn(false)
+                            Reminders.allowed(context) -> { allowed = true; vm.setReminderOn(true) }
+                            else -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                )
+            }
+            if (!allowed && (on || denied)) {
+                Text("Notifications are off for Ride in Android settings.", style = MaterialTheme.typography.bodyMedium, color = muted)
+            }
+        }
+    }
+
+    if (picking) {
+        val state = rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = is24)
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Reminder time") },
+            text = { TimePicker(state) },
+            confirmButton = { DialogButton("Set") { picking = false; vm.setReminderMinutes(state.hour * 60 + state.minute) } },
+            dismissButton = { DialogButton("Cancel") { picking = false } },
         )
     }
 }
