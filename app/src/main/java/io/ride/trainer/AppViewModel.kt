@@ -88,6 +88,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
         }
         override fun finished() { tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 800) }
+        // RIDE-33: a soft two-note chime, unlike the countdown and segment beeps.
+        override fun coachHint() { tone.startTone(ToneGenerator.TONE_PROP_ACK, 200) }
     }, onFinished = { record, track ->
         history.add(record, track)
         // PLAN-5: a ride from a plan day counts for it if long enough.

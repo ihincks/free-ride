@@ -78,6 +78,7 @@ import io.ride.trainer.ride.Gauge
 import io.ride.trainer.ride.cadenceGauge
 import io.ride.trainer.ride.resistanceGauge
 import io.ride.trainer.ride.zoneGauge
+import io.ride.trainer.ride.HintKind
 
 @Composable
 fun RideScreen(vm: AppViewModel, start: () -> Unit, onExit: () -> Unit) {
@@ -252,6 +253,15 @@ private fun LiveInfo(
                 "Zone ${Zones.label(zone)}", ZoneColors.of(zone), zoneGauge(zone, maxHr, live.heartRate),
                 settling = state.zoneSettling, prominent = true, showEnds = true, modifier = Modifier.weight(1.1f).fillMaxWidth(),
             )
+            // RIDE-33: the coaching line keeps its space when empty, so the layout doesn't jump.
+            if (maxHr != null) {
+                val h = state.hint
+                FitText(
+                    h?.text ?: "", Modifier.weight(0.4f).fillMaxWidth(),
+                    color = if (h?.kind == HintKind.Hold) muted else TargetColors.near,
+                    maxSize = 24.sp, weight = FontWeight.SemiBold,
+                )
+            }
         }
         val targetWeight = if (hint) 0.6f else 1f
         seg.targetResistance?.let {

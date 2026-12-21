@@ -42,6 +42,8 @@ data class RideState(
     val segmentIndex: Int = 0,
     val segmentElapsedMs: Long = 0,
     val totalElapsedMs: Long = 0,
+    /** RIDE-29: the zone-coaching hint showing, if any. */
+    val hint: CoachHint? = null,
 ) {
     val segment: Segment? get() = workout?.segments?.getOrNull(segmentIndex)
     val nextSegment: Segment? get() = workout?.segments?.getOrNull(segmentIndex + 1)
@@ -95,6 +97,8 @@ class RideSession(
         fun countdown()
         fun segmentChange()
         fun finished()
+        /** RIDE-33: a zone-coaching hint appeared or changed. */
+        fun coachHint() {}
     }
 
     private val _state = MutableStateFlow(RideState())
@@ -111,6 +115,7 @@ class RideSession(
     private var lastCountdownSec = -1
     private var startKcal: Int? = null
     private var startedAt = 0L
+    private var coach = ZoneCoach()
 
     fun start(workout: Workout?, plan: PlanRef? = null) {
         job?.cancel()
@@ -119,6 +124,7 @@ class RideSession(
         startedAt = wallClock()
         lastSampleSec = -1
         lastCountdownSec = -1
+        coach = ZoneCoach()
         startKcal = metrics().kcal
         _state.value = RideState(
             workout = workout?.takeIf { it.segments.isNotEmpty() },
@@ -137,7 +143,8 @@ class RideSession(
     fun pause() {
         if (_state.value.status == RideStatus.Running) {
             tick()
-            _state.value = _state.value.copy(status = RideStatus.Paused)
+            coach.clear() // RIDE-29
+            _state.value = _state.value.copy(status = RideStatus.Paused, hint = null)
         }
     }
 
@@ -156,7 +163,8 @@ class RideSession(
         _state.value = RideState()
     }
 
-    private fun tick() {
+    /** Advances the ride to now; internal so tests can step it without pausing. */
+    internal fun tick() {
         val now = clock()
         val dt = now - lastTick
         lastTick = now
@@ -166,9 +174,11 @@ class RideSession(
         s = s.copy(segmentElapsedMs = s.segmentElapsedMs + dt, totalElapsedMs = s.totalElapsedMs + dt)
 
         val totalSec = s.totalElapsedMs / 1000
+        var sampled: LiveMetrics? = null
         if (totalSec != lastSampleSec) {
             lastSampleSec = totalSec
             val m = metrics()
+            sampled = m
             _samples.value += RideSample(
                 posSec = (s.positionMs / 1000).toInt(),
                 powerW = m.powerW,
@@ -191,6 +201,8 @@ class RideSession(
                 s = s.copy(segmentIndex = s.segmentIndex + 1, segmentElapsedMs = overflow)
                 seg = workout.segments[s.segmentIndex]
                 lastCountdownSec = -1
+                coach.clear() // RIDE-29
+                s = s.copy(hint = null)
                 cues.segmentChange()
             }
             val remaining = seg.durationSec - (s.segmentElapsedMs / 1000).toInt()
@@ -198,8 +210,25 @@ class RideSession(
                 lastCountdownSec = remaining
                 cues.countdown()
             }
+            if (sampled != null) s = coachStep(s, seg, sampled)
         }
         _state.value = s
+    }
+
+    /** RIDE-29 to RIDE-33: one second of zone coaching. */
+    private fun coachStep(s: RideState, seg: Segment, live: LiveMetrics): RideState {
+        val maxHr = maxHr()
+        val computed = if (seg.zone != null && maxHr != null) {
+            zoneHint(_samples.value.takeLast(TREND_WINDOW).map { it.heartRate }, seg, maxHr, live)
+        } else null
+        val chime = coach.step(
+            computed, live,
+            riddenSec = (s.totalElapsedMs / 1000).toInt(),
+            segmentElapsedSec = (s.segmentElapsedMs / 1000).toInt(),
+            segmentRemainingSec = s.segmentRemainingSec,
+        )
+        if (chime) cues.coachHint()
+        return s.copy(hint = coach.hint.takeIf { seg.zone != null && maxHr != null })
     }
 
     private fun finish() {
@@ -207,7 +236,7 @@ class RideSession(
         job = null
         val s = _state.value
         if (s.status == RideStatus.Idle || s.status == RideStatus.Finished) return
-        _state.value = s.copy(status = RideStatus.Finished)
+        _state.value = s.copy(status = RideStatus.Finished, hint = null)
         val endKcal = metrics().kcal
         val durationSec = (s.totalElapsedMs / 1000).toInt()
         val samples = _samples.value

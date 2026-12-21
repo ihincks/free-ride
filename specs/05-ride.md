@@ -87,6 +87,49 @@
   With a zone, the zone's gauge is largest and the others are thinner hints, labelled e.g. "Cadence 85 rpm".
   A power target is shown as a title only, e.g. "Power 200 W", with no gauge.
 
+## Zone coaching
+
+Heart rate lags effort by 30 to 90 seconds, so a rider turning the knob by hand tends to overshoot a zone
+target, then undershoot. Zone coaching looks at where heart rate is heading, not just where it is, and
+suggests what to do with the knob. It's the nearest thing to ERG mode the stock C6 allows.
+
+- **RIDE-29** `[impl, unverified]` **When.** Zone coaching runs during a program ride, while it's running (not paused), in a
+  segment with a zone (PROG-16), when a max heart rate is set (HR-8). It's always on; there's no setting.
+  No new or changed hint appears in the first 10 seconds of a segment, while the rider sets the knob to
+  the new targets, or in its last 5 seconds. A segment change or a pause clears the hint.
+  The settling grey of RIDE-21 still applies to the gauge; coaching works during settling too, since that's
+  when overshoot happens.
+- **RIDE-30** `[impl, unverified]` **Trend.** The trend is worked out from the last 20 once-a-second samples (RIDE-12). If fewer
+  than 10 of them have heart rate, or the latest has none, there is no hint. Otherwise the slope is the
+  least-squares fit of heart rate against time, in bpm per second, and the **projected** heart rate is the
+  latest reading plus 30 seconds of that slope.
+- **RIDE-31** `[impl, unverified]` **Hints.** With the segment zone's bpm range (HR-9; zone 5 has no top):
+
+  | Projected heart rate | Latest heart rate | Hint |
+  |---|---|---|
+  | above the range | any | **Ease off** |
+  | below the range | any | **Push** |
+  | in the range | outside the range | **Hold**: it's on its way, don't change anything |
+  | in the range | in the range | none |
+
+  Push and Ease off come with one step, as a rule of thumb (the app doesn't know how resistance maps to
+  heart rate):
+  - Push: "Push · try +5" (resistance). If cadence is too low it says "Push · pedal faster" instead. Too low
+    means more than 5 rpm below the segment's cadence target if it has one, otherwise below 70 rpm.
+  - Ease off: "Ease off · try −5". If the live resistance is 5 or less, "Ease off · pedal slower".
+  - Hold: "Hold".
+  A step is only suggested from fresh readings (BIKE-12); with no fresh resistance or cadence, Push and
+  Ease off use the resistance step.
+- **RIDE-32** `[impl, unverified]` **Steadiness.** A newly worked-out hint (including none) replaces the one showing only once
+  it has been the same for 5 samples in a row. When the rider follows a step (resistance moves 3 or more
+  the suggested way, or cadence 5 rpm or more, from when the hint appeared), the hint clears, and the
+  same hint (Push or Ease off) isn't shown again for 30 seconds of ridden time, so heart rate has time to
+  respond before the rider is told to turn the knob again. Hold can still show in that time.
+- **RIDE-33** `[impl, unverified]` **Display and sound.** The hint is one line under the zone gauge (RIDE-21): Push and Ease off
+  in amber `#FFC107` (LOOK-4), Hold in Muted text. When a hint appears or changes to a different hint,
+  a short two-note chime plays, distinct from the beeps of RIDE-10 and RIDE-11. Clearing is silent.
+  Hints are live only: nothing about them is saved or shown in the summary.
+
 ## Summary
 
 - **RIDE-12** `[impl, unverified]` When a ride finishes or is stopped, a summary replaces the live numbers on the
