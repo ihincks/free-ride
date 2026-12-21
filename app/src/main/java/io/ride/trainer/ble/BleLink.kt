@@ -86,6 +86,8 @@ abstract class BleLink(private val context: Context, prefsName: String) {
 
     private var gatt: BluetoothGatt? = null
     private var wantConnected = false
+    /** BIKE-16: the link was let go in the background and should come back with the app. */
+    private var released = false
     private val pending = ArrayDeque<BluetoothGattCharacteristic>()
 
     // ---- Scanning ----
@@ -136,6 +138,7 @@ abstract class BleLink(private val context: Context, prefsName: String) {
     // ---- Connection ----
 
     fun connect(address: String, name: String? = null) {
+        released = false
         stopScan()
         closeGatt()
         val device: BluetoothDevice = adapter?.getRemoteDevice(address) ?: return
@@ -151,11 +154,29 @@ abstract class BleLink(private val context: Context, prefsName: String) {
     }
 
     fun disconnect() {
+        released = false
         wantConnected = false
         main.removeCallbacksAndMessages(null)
         stopScan()
         closeGatt()
         _status.update { LinkStatus(name = it.name, address = it.address) }
+    }
+
+    /**
+     * BIKE-16: lets the link go, stopping any retries, if it's connected or trying to be. [resume] brings it back.
+     * A link the rider disconnected isn't affected.
+     */
+    fun release() {
+        if (!wantConnected) return
+        disconnect()
+        released = true
+    }
+
+    /** BIKE-16: reconnects a link that [release] let go. */
+    fun resume() {
+        if (!released) return
+        released = false
+        connectSaved()
     }
 
     fun forget() {

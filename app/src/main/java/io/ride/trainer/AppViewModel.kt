@@ -20,6 +20,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import io.ride.trainer.ride.LiveMetrics
 import io.ride.trainer.ride.RideSession
+import io.ride.trainer.ride.holdLinks
 import io.ride.trainer.ride.isFresh
 import io.ride.trainer.ride.mergeLive
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 
@@ -90,6 +94,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         record.plan?.let { p -> plans.onRideSaved(p.runId, p.date, record.id, record.summary.durationSec) }
         Reminders.clearIfDone(ride) // PLAN-31
     }, maxHr = { settings.maxHr.value })
+
+    /** BIKE-16: whether the activity is started (visible), as reported by MainActivity. */
+    private var foreground = true
+
+    init {
+        // BIKE-16: a ride ending in the background lets the links go then.
+        viewModelScope.launch { session.state.map { it.status }.distinctUntilChanged().collect { applyLinkHold() } }
+    }
+
+    /** BIKE-16: the app came to the foreground or went to the background (not counting rotation). */
+    fun setForeground(value: Boolean) {
+        foreground = value
+        applyLinkHold()
+    }
+
+    private fun applyLinkHold() {
+        if (holdLinks(foreground, session.state.value.status)) {
+            bike.resume()
+            heartRate.resume()
+        } else {
+            bike.release()
+            heartRate.release()
+        }
+    }
 
     /** HIST-2, HIST-9; PLAN-5: a deleted ride stops counting for its plan day. */
     fun deleteRide(id: String) {

@@ -40,6 +40,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.setForeground(true) // BIKE-16
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // BIKE-16: rotating recreates the activity but doesn't count as going to the background.
+        if (!isChangingConfigurations) vm.setForeground(false)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleReminder(intent)

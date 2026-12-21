@@ -13,8 +13,9 @@ from its home screen with no workout running.
   for at most 20 seconds, and the rider can stop it sooner. Devices with a name, or that advertise the Heart Rate
   service (0x180D), are listed. Those advertising 0x180D come first; within each group, stronger signal comes first.
 - **HR-2** `[impl, unverified]` Tapping a device connects to it and remembers it as *the heart-rate sensor*,
-  separately from the bike. Connecting, reconnecting and forgetting work as for the bike (BIKE-4, BIKE-5, BIKE-6):
+  separately from the bike. Connecting, reconnecting and forgetting work as for the bike (BIKE-4, BIKE-5, BIKE-6, BIKE-16):
   auto-connect at launch, retry every 5 seconds after an unrequested drop, and Disconnect, Reconnect and Forget buttons.
+  The link is let go in the background with no ride on, and comes back with the app.
 - **HR-3** `[impl, unverified]` After discovering services, the app subscribes to Heart Rate Measurement (0x2A37).
   If the device has none, the Heart rate panel says "No heart-rate service found".
   Parsing follows the Bluetooth Heart Rate spec: flag bit 0 selects an 8-bit or 16-bit value; 0 means not available.

@@ -17,7 +17,15 @@ The Bowflex C6 is reached over Bluetooth Low Energy. Its exact services haven't 
 - **BIKE-4** `[impl, unverified]` At launch, once Bluetooth permissions are granted, the app **must**
   connect to the remembered bike automatically if one exists and no connection is in progress.
 - **BIKE-5** `[impl, unverified]` If the connection drops without the rider asking, the app **must**
-  retry every 5 seconds until it reconnects or the rider disconnects.
+  retry every 5 seconds until it reconnects, the rider disconnects, or the app lets the link go in the background (BIKE-16).
+- **BIKE-16** `[impl, unverified]` To save battery, the app **must not** hold or retry a Bluetooth link while it's out
+  of sight with no ride on. When the app goes to the background (another app or the home screen in front, the app
+  closed, or the screen off) and no ride is running or paused, it disconnects the bike and the heart-rate sensor
+  and stops retrying. Without this, a phone near a switched-off bike would try to connect all day, and a watch
+  sharing heart rate would keep its sensor running. When the app comes back, it reconnects whichever links it let
+  go; a link the rider had disconnected stays disconnected. A ride keeps both links while it's running or paused,
+  even in the background. If it ends in the background, the links are let go then. Rotating the screen doesn't
+  count as going to the background.
 - **BIKE-6** `[impl, unverified]` The rider can disconnect, reconnect, or forget the bike.
   Forgetting it clears the remembered device.
 
