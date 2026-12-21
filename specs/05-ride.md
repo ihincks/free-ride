@@ -24,21 +24,24 @@
 
 ## Display
 
-- **RIDE-7** `[impl, unverified]` The ride info shows the current segment prominently:
-  - the program name and segment N of M, in small type
-  - the segment's name, large
-  - a large countdown for the segment
-  - the segment's targets (resistance, cadence, power), in large type, each marked with its chart color.
-    Next to the resistance and cadence targets, an arrow says which way to go: ▲ if the live value is
-    below the target's green zone, ▼ if above, ✓ if within it, and nothing with no fresh reading.
-    The live value follows the arrow, e.g. "▲ 82". Both are colored as in RIDE-9.
-  - elapsed time and time left
+- **RIDE-7** `[impl, unverified]` The ride info shows the current segment prominently, with as little text as it can:
+  - a header with the program name and the time left in the whole ride, in small type, e.g.
+    "Tempo Builder · 20:00 left", plus "paused" while paused
+  - the segment's name, large. It's left out when it's blank or just repeats the zone's name; a blank name
+    with no zone shows "Segment N"
+  - a large countdown for the segment, with a thin bar under it that empties as the segment runs, in the
+    segment's zone colour (accent with no zone). In the last 3 seconds both turn amber
+  - the segment's targets as gauges (RIDE-28)
   - overall progress, as the marker on the terrain chart (RIDE-17)
-  - a "Next" line with the next segment's name, duration and targets. Since 2026-12-20 its targets go on a second,
-    smaller line under the name and duration, and neither line is cut off: a line too long for the screen wraps
-    (it was one line ending in "…" before)
+  - a "Next" panel: a pill in the next segment's zone colour with the zone's name, then one line with its name,
+    duration and targets, e.g. "[Hard] Sprint · 4 min · R25 · 85 rpm". The line wraps rather than being cut off.
 
   A free ride shows a large elapsed-time counter instead of the countdown, and no targets.
+
+  Before 2026-12-20 the header also had "segment N of M", there was a separate "Elapsed · left" line, targets
+  were large numbers with ▲/▼/✓ arrows and live values beside them, and the Next panel had two lines of text.
+  Changed because the ride info had too much prose: progress is already on the terrain chart, and gauges read
+  at a glance.
 - **RIDE-8** `[impl, unverified]` There are no metric tiles. On the effort and heart rate charts, each line's latest
   value is written just to the right of the line's head, in the line's color, e.g. "150 W". Labels that
   would overlap are moved apart vertically; the colors tell them apart. The charts keep a margin on the
@@ -46,8 +49,7 @@
   Heart rate is the exception: its live value and source (Sensor or Bike, HR-5) go in the chart's title,
   e.g. "Heart rate (142 bpm · Sensor)", or "Heart rate (-- bpm)" with no fresh reading, and the line has
   no label. A saved ride's chart is titled "Heart rate (bpm)".
-- **RIDE-9** `[impl, unverified]` The resistance and cadence arrows (RIDE-7) are colored by how close the live value
-  is to its target:
+- **RIDE-9** `[impl, unverified]` Resistance and cadence gauges (RIDE-28) are colored by how close the live value is to its target:
 
   | Metric | Green (on target) | Amber (close) | Red (off target) |
   |---|---|---|---|
@@ -60,16 +62,30 @@
 - **RIDE-11** `[impl, unverified]` A segment change plays a distinct beep and a 300 ms vibration.
   Finishing the ride plays a longer tone.
 
-- **RIDE-21** `[impl, unverified]` **Zone targets.** A segment with a zone (PROG-16) shows it as its first, largest target,
-  in the zone's colour (LOOK-14): its number and name, its bpm range, and how it feels (HR-9), e.g.
-  "Zone 3 · Steady", "133–151 bpm", "Talk in short sentences". Next to it, an arrow compares live heart rate
-  with the range as for cadence (RIDE-7): ▲ below, ▼ above, ✓ within. It's green within the range, amber
-  within 5 bpm of it, and red further off.
+- **RIDE-21** `[impl, unverified]` **Zone targets.** A segment with a zone (PROG-16) shows it as its first, largest gauge
+  (RIDE-28), titled with the zone's number and name in the zone's colour (LOOK-14), e.g. "Zone 3 · Steady".
+  The band is the zone's bpm range, with its ends written under it, and the needle is live heart rate. It's
+  green within the range, amber within 5 bpm of it, and red further off. Zone 5 has no upper limit: anything
+  above its lower bound is green.
 
-  Heart rate takes a while to respond to a change in effort, so no arrow is shown for the first 45 seconds of a
-  segment whose zone differs from the previous segment's. With no max heart rate set (HR-8), the zone shows
-  its name and how it feels but no bpm range or arrow. The resistance and cadence targets, now hints,
-  are shown below the zone as before. The "Next" line names the next segment's zone, e.g. "Next: Hard · 4 min".
+  Heart rate takes a while to respond to a change in effort, so for the first 45 seconds of a segment whose
+  zone differs from the previous segment's, the needle and live value are grey rather than colored by closeness.
+  With no max heart rate set (HR-8), the zone shows its title but no gauge. The resistance and cadence targets,
+  now hints, are shown below the zone as smaller gauges.
+
+  (Before 2026-12-20, the zone also showed its range as text and how it feels, e.g. "Talk in short sentences",
+  with an arrow like RIDE-7's. How each zone feels is still shown in the editor and the zone table, HR-9.)
+- **RIDE-28** `[impl, unverified]` **Target gauges.** Each resistance, cadence and zone target is a gauge: a title with the
+  target on the left and the live value on the right, over a horizontal track. On the track, the target's green
+  range (RIDE-9, RIDE-21) is a solid band, its amber range a fainter margin either side, and the live value a
+  needle. The needle and live value are colored green, amber or red (RIDE-9); a live value off the track pins
+  the needle to the track's end. With no fresh reading there's no needle and the live value is "--".
+  The track spans the amber range plus, either side, the larger of the band's width and three times the amber
+  margin, and never goes below 0.
+
+  Resistance and cadence use their chart colors (RIDE-18) for the band; a zone uses its zone colour.
+  With a zone, the zone's gauge is largest and the others are thinner hints, labelled e.g. "Cadence 85 rpm".
+  A power target is shown as a title only, e.g. "Power 200 W", with no gauge.
 
 ## Summary
 

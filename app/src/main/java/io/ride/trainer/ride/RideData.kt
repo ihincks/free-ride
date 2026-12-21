@@ -153,20 +153,46 @@ fun segmentAt(spans: List<Span>, posSec: Int): Segment? =
 /** RIDE-9, RIDE-21: how close a live value is to its target. */
 enum class Closeness { Good, Near, Off }
 
-/** RIDE-21: "✓" within the zone, "▲" below it, "▼" above it, and how close. */
-data class ZoneCheck(val arrow: String, val closeness: Closeness)
+/**
+ * RIDE-28: a target drawn as a band on a short track, with the live value as a needle. [lo]..[hi] is the green
+ * band and [margin] the amber margin either side. With [openTop] (zone 5), everything from [lo] up is green
+ * and the band runs to the track's end. [live] is null with no fresh reading.
+ */
+data class Gauge(val lo: Int, val hi: Int, val margin: Int, val live: Int?, val openTop: Boolean = false) {
+    private val pad = max(hi - lo, 3 * margin)
+    /** The track's ends: the amber range plus [pad] either side, never below 0. */
+    val trackStart: Int = max(0, lo - margin - pad)
+    val trackEnd: Int = hi + margin + pad
 
-/** RIDE-21: compares [bpm] with [zone]'s range. Null with no reading or no max heart rate. */
-fun zoneCheck(bpm: Int?, zone: Int, maxHr: Int?): ZoneCheck? {
-    if (bpm == null || maxHr == null) return null
-    val r = Zones.range(zone, maxHr)
-    val top = if (zone == Zones.COUNT) Int.MAX_VALUE else r.last
-    val (arrow, off) = when {
-        bpm < r.first -> "▲" to r.first - bpm
-        bpm > top -> "▼" to bpm - top
-        else -> return ZoneCheck("✓", Closeness.Good)
-    }
-    return ZoneCheck(arrow, if (off <= 5) Closeness.Near else Closeness.Off)
+    /** RIDE-9, RIDE-21: how close [live] is to the band; null with no reading. */
+    val closeness: Closeness?
+        get() = live?.let {
+            val off = when {
+                it < lo -> lo - it
+                it > hi && !openTop -> it - hi
+                else -> 0
+            }
+            when {
+                off == 0 -> Closeness.Good
+                off <= margin -> Closeness.Near
+                else -> Closeness.Off
+            }
+        }
+
+    /** Where [value] sits along the track, from 0 at [trackStart] to 1 at [trackEnd], pinned to the ends. */
+    fun fraction(value: Int): Float = ((value - trackStart).toFloat() / (trackEnd - trackStart)).coerceIn(0f, 1f)
+}
+
+/** RIDE-9: green within ±5 rpm, amber within ±10. */
+fun cadenceGauge(target: Int, live: Int?) = Gauge(target - 5, target + 5, 5, live)
+
+/** RIDE-9: green within ±2 levels, amber within ±5. */
+fun resistanceGauge(target: Int, live: Int?) = Gauge(target - 2, target + 2, 3, live)
+
+/** RIDE-21: the zone's bpm range, amber within 5 bpm of it. Null with no max heart rate. */
+fun zoneGauge(zone: Int, maxHr: Int?, bpm: Int?): Gauge? = maxHr?.let {
+    val r = Zones.range(zone, it)
+    Gauge(r.first, r.last, 5, bpm, openTop = zone == Zones.COUNT)
 }
 
 /** Free rides show at least this much of the time axis (RIDE-19). */

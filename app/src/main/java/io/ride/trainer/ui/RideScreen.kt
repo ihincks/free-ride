@@ -40,7 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -63,8 +74,10 @@ import io.ride.trainer.ride.RideState
 import io.ride.trainer.ride.RideStatus
 import io.ride.trainer.ride.shortDuration
 import io.ride.trainer.ride.timeAxisEndSec
-import io.ride.trainer.ride.zoneCheck
-import kotlin.math.abs
+import io.ride.trainer.ride.Gauge
+import io.ride.trainer.ride.cadenceGauge
+import io.ride.trainer.ride.resistanceGauge
+import io.ride.trainer.ride.zoneGauge
 
 @Composable
 fun RideScreen(vm: AppViewModel, start: () -> Unit, onExit: () -> Unit) {
@@ -179,7 +192,7 @@ private fun SmallButton(text: String, onClick: () -> Unit, primary: Boolean) {
     else OutlinedButton(onClick, m, contentPadding = pad) { label() }
 }
 
-/** RIDE-7: the current segment, prominently. Live values are on the charts (RIDE-8). */
+/** RIDE-7: the current segment, prominently, with its targets as gauges (RIDE-28). Live values are on the charts (RIDE-8). */
 @Composable
 private fun LiveInfo(
     state: RideState,
@@ -192,13 +205,12 @@ private fun LiveInfo(
     val seg = state.segment
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val palette = chartPalette()
-    val elapsed = formatDuration((state.totalElapsedMs / 1000).toInt())
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 listOfNotNull(
                     state.workout?.name ?: FREE_RIDE_NAME,
-                    state.workout?.let { "segment ${state.segmentIndex + 1}/${it.segments.size}" },
+                    state.workout?.let { "${formatDuration(state.workoutRemainingSec)} left" },
                     if (state.status == RideStatus.Paused) "paused" else null,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.titleSmall, color = muted,
@@ -209,101 +221,72 @@ private fun LiveInfo(
         }
 
         if (seg == null) {
-            FitText(elapsed, Modifier.weight(1f).fillMaxWidth())
+            FitText(formatDuration((state.totalElapsedMs / 1000).toInt()), Modifier.weight(1f).fillMaxWidth())
             return@Column
         }
 
-        FitText(
-            seg.name.ifBlank { "Segment ${state.segmentIndex + 1}" },
-            Modifier.weight(0.7f).fillMaxWidth(), maxSize = 48.sp, weight = FontWeight.SemiBold,
-        )
+        segmentTitle(seg, state.segmentIndex)?.let {
+            FitText(it, Modifier.weight(0.6f).fillMaxWidth(), maxSize = 44.sp, weight = FontWeight.SemiBold)
+        }
+        val urgent = state.segmentRemainingSec <= 3
         FitText(
             formatDuration(state.segmentRemainingSec),
-            Modifier.weight(1.6f).fillMaxWidth(),
-            color = if (state.segmentRemainingSec <= 3) TargetColors.near else Color.Unspecified,
+            Modifier.weight(1.5f).fillMaxWidth(),
+            color = if (urgent) TargetColors.near else Color.Unspecified,
         )
-        val targets = listOfNotNull(
-            seg.targetResistance?.let { Target("Resistance", "$it", palette.resistance, direction(live.resistance, it, 2.0, 5.0), live.resistance) },
-            seg.targetCadence?.let { Target("Cadence", "$it rpm", palette.cadence, direction(live.cadenceRpm, it, 5.0, 10.0), live.cadenceRpm) },
-            seg.targetPower?.let { Target("Power", "$it W", palette.power, null, null) },
+        val durMs = seg.durationSec * 1000f
+        ProgressBar(
+            if (durMs > 0) (1f - state.segmentElapsedMs / durMs).coerceIn(0f, 1f) else 0f,
+            when {
+                urgent -> TargetColors.near
+                seg.zone != null -> ZoneColors.of(seg.zone)
+                else -> MaterialTheme.colorScheme.primary
+            },
         )
-        // RIDE-21: a zone is the main target; resistance and cadence become hints below it.
+        Spacer(Modifier.height(2.dp))
+
+        // RIDE-21: a zone is the main target; resistance and cadence become thinner hints below it.
+        val hint = seg.zone != null
         seg.zone?.let { zone ->
-            ZoneReadout(zone, maxHr, live.heartRate, settling = state.zoneSettling, Modifier.weight(0.9f).fillMaxWidth())
+            GaugeReadout(
+                "Zone ${Zones.label(zone)}", ZoneColors.of(zone), zoneGauge(zone, maxHr, live.heartRate),
+                settling = state.zoneSettling, prominent = true, showEnds = true, modifier = Modifier.weight(1.1f).fillMaxWidth(),
+            )
         }
-        if (targets.isNotEmpty() || seg.zone == null) {
-            Row(Modifier.weight(if (seg.zone != null) 0.6f else 0.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (targets.isEmpty()) {
-                    Text("No targets", style = MaterialTheme.typography.titleMedium, color = muted)
-                }
-                targets.forEach { TargetReadout(it, Modifier.weight(1f), hint = seg.zone != null) }
-            }
+        val targetWeight = if (hint) 0.6f else 1f
+        seg.targetResistance?.let {
+            GaugeReadout("Resistance $it", palette.resistance, resistanceGauge(it, live.resistance),
+                settling = false, prominent = !hint, showEnds = false, modifier = Modifier.weight(targetWeight).fillMaxWidth())
         }
-        Text(
-            "Elapsed $elapsed · ${formatDuration(state.workoutRemainingSec)} left",
-            style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        seg.targetCadence?.let {
+            GaugeReadout("Cadence $it rpm", palette.cadence, cadenceGauge(it, live.cadenceRpm),
+                settling = false, prominent = !hint, showEnds = false, modifier = Modifier.weight(targetWeight).fillMaxWidth())
+        }
+        seg.targetPower?.let {
+            GaugeReadout("Power $it W", palette.power, null,
+                settling = false, prominent = !hint, showEnds = false, modifier = Modifier.weight(targetWeight * 0.7f).fillMaxWidth())
+        }
+        if (seg.zone == null && seg.targetResistance == null && seg.targetCadence == null && seg.targetPower == null) {
+            Text("No targets", style = MaterialTheme.typography.titleMedium, color = muted, modifier = Modifier.weight(0.6f))
+        }
         state.nextSegment?.let { NextUp(it) }
     }
 }
 
-private class Target(
-    val label: String,
-    val value: String,
-    val color: Color,
-    val direction: Pair<String, Color>?,
-    /** The live reading, shown after the arrow. */
-    val live: Int?,
-)
-
-/**
- * RIDE-7, RIDE-9: which way the live value needs to go to reach [target], colored by how close it is.
- * Null with no fresh reading.
- */
-private fun direction(actual: Int?, target: Int, good: Double, near: Double): Pair<String, Color>? {
-    if (actual == null) return null
-    val d = abs(actual - target).toDouble()
-    val color = when {
-        d <= good -> TargetColors.good
-        d <= near -> TargetColors.near
-        else -> TargetColors.off
-    }
-    val arrow = when {
-        d <= good -> "✓"
-        actual < target -> "▲"
-        else -> "▼"
-    }
-    return arrow to color
+/** RIDE-7: the segment's name, or null when it's blank or repeats its zone's name; "Segment N" with neither. */
+internal fun segmentTitle(seg: Segment, index: Int): String? = when {
+    seg.name.isBlank() -> if (seg.zone == null) "Segment ${index + 1}" else null
+    seg.zone != null && seg.name.equals(Zones.name(seg.zone), ignoreCase = true) -> null
+    else -> seg.name
 }
 
-/**
- * RIDE-21: the segment's zone, large in its colour, with an arrow comparing live heart rate with the zone's
- * range, then the range and how the zone feels. No range or arrow without a max heart rate.
- */
+/** RIDE-7: a thin rounded bar, filled from the left to [fraction]. */
 @Composable
-private fun ZoneReadout(zone: Int, maxHr: Int?, bpm: Int?, settling: Boolean, modifier: Modifier) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val check = if (settling) null else zoneCheck(bpm, zone, maxHr)
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ZoneDot(zone, Modifier.size(8.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Target effort", style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1)
-        }
-        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FitText("Zone ${Zones.label(zone)}", Modifier.weight(1.5f, fill = false).fillMaxHeight(), color = ZoneColors.of(zone), maxSize = 40.sp)
-            check?.let { c ->
-                Spacer(Modifier.width(6.dp))
-                FitText(
-                    listOfNotNull(c.arrow, bpm?.toString()).joinToString(" "),
-                    Modifier.weight(1f, fill = false).fillMaxHeight(0.7f), color = closenessColor(c.closeness), maxSize = 32.sp,
-                )
-            }
-        }
-        Text(
-            listOfNotNull(maxHr?.let { Zones.rangeText(zone, it) }, Zones.feel(zone)).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+private fun ProgressBar(fraction: Float, color: Color) {
+    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val r = CornerRadius(size.height / 2, size.height / 2)
+        drawRoundRect(Palette.line, cornerRadius = r)
+        if (fraction > 0f) drawRoundRect(color, size = Size(size.width * fraction, size.height), cornerRadius = r)
     }
 }
 
@@ -314,32 +297,86 @@ private fun closenessColor(c: Closeness) = when (c) {
 }
 
 /**
- * A target, large, with a dot in its chart color, then an arrow saying which way to go and the live value (RIDE-7).
- * With a zone target, resistance and cadence are labelled as hints (RIDE-21).
+ * RIDE-28: a target's title in its colour with the live value on the right, over a track with the target's band
+ * and a needle. With no [gauge] it's just the title (power, or a zone with no max heart rate). While [settling]
+ * (RIDE-21) the needle and live value are grey.
  */
 @Composable
-private fun TargetReadout(t: Target, modifier: Modifier, hint: Boolean = false) {
-    Column(modifier.fillMaxHeight()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(8.dp)) { drawCircle(t.color) }
-            Spacer(Modifier.width(6.dp))
-            Text(if (hint) "${t.label} hint" else "Target ${t.label.lowercase()}", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
+private fun GaugeReadout(
+    title: String,
+    color: Color,
+    gauge: Gauge?,
+    settling: Boolean,
+    prominent: Boolean,
+    showEnds: Boolean,
+    modifier: Modifier,
+) {
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val needle = when {
+        gauge == null -> null
+        settling -> grey
+        else -> gauge.closeness?.let(::closenessColor)
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // The target gets the larger share of the row, the arrow and live value the rest.
-            FitText(t.value, Modifier.weight(1.5f, fill = false).fillMaxHeight(), maxSize = 44.sp)
-            t.direction?.let { (arrow, color) ->
-                Spacer(Modifier.width(6.dp))
+            FitText(
+                title, Modifier.weight(1f).fillMaxHeight(), color = color,
+                maxSize = if (prominent) 36.sp else 22.sp, weight = if (prominent) FontWeight.Bold else FontWeight.SemiBold,
+            )
+            if (gauge != null) {
+                Spacer(Modifier.width(8.dp))
                 FitText(
-                    listOfNotNull(arrow, t.live?.toString()).joinToString(" "),
-                    Modifier.weight(1f, fill = false).fillMaxHeight(0.7f), color = color, maxSize = 32.sp,
+                    gauge.live?.toString() ?: "--", Modifier.weight(0.4f).fillMaxHeight(), color = needle ?: grey,
+                    maxSize = if (prominent) 36.sp else 22.sp, align = Alignment.CenterEnd,
                 )
             }
+        }
+        gauge?.let { GaugeTrack(it, color, needle, if (prominent) 12.dp else 6.dp, showEnds) }
+    }
+}
+
+/**
+ * RIDE-28: the track, the target's amber margin faintly and green band solidly in [color], and a needle in
+ * [needleColor] at the live value (none if null). With [showEnds], the band's ends are written under it.
+ */
+@Composable
+private fun GaugeTrack(g: Gauge, color: Color, needleColor: Color?, trackHeight: Dp, showEnds: Boolean) {
+    val measurer = rememberTextMeasurer()
+    val endStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val over = 4.dp
+    val labelHeight = if (showEnds) 16.dp else 0.dp
+    Canvas(Modifier.fillMaxWidth().height(trackHeight + over * 2 + labelHeight)) {
+        val w = size.width
+        val top = over.toPx()
+        val h = trackHeight.toPx()
+        val r = h / 2
+        val x = { v: Int -> g.fraction(v) * w }
+        clipPath(Path().apply { addRoundRect(RoundRect(0f, top, w, top + h, CornerRadius(r, r))) }) {
+            drawRect(Palette.line, Offset(0f, top), Size(w, h))
+            val amberEnd = if (g.openTop) w else x(g.hi + g.margin)
+            drawRect(color.copy(alpha = 0.35f), Offset(x(g.lo - g.margin), top), Size(amberEnd - x(g.lo - g.margin), h))
+            val bandEnd = if (g.openTop) w else x(g.hi)
+            drawRect(color, Offset(x(g.lo), top), Size(bandEnd - x(g.lo), h))
+        }
+        if (showEnds) {
+            val ends = if (g.openTop) listOf(g.lo to "${g.lo}+") else listOf(g.lo to "${g.lo}", g.hi to "${g.hi}")
+            ends.forEach { (v, text) ->
+                val lay = measurer.measure(text, endStyle)
+                val lx = (x(v) - lay.size.width / 2f).coerceIn(0f, w - lay.size.width)
+                drawText(lay, topLeft = Offset(lx, top + h + over.toPx()))
+            }
+        }
+        val live = g.live
+        if (needleColor != null && live != null) {
+            val nx = x(live).coerceIn(3.dp.toPx(), w - 3.dp.toPx())
+            // A dark outline keeps the needle visible on a band of a similar colour.
+            drawLine(Palette.background, Offset(nx, 0f), Offset(nx, top * 2 + h), strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(needleColor, Offset(nx, 1.dp.toPx()), Offset(nx, top * 2 + h - 1.dp.toPx()), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
         }
     }
 }
 
+/** RIDE-7: "Next", a pill in the next segment's zone colour, then its name, duration and targets on one wrapping line. */
 @Composable
 private fun NextUp(next: Segment) {
     Surface(
@@ -350,33 +387,30 @@ private fun NextUp(next: Segment) {
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Next", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(12.dp))
-            next.zone?.let { ZoneDot(it); Spacer(Modifier.width(6.dp)) }
-            // RIDE-7: what it is, then its targets underneath; both wrap rather than being cut off.
-            Column {
-                Text(nextLine(next), style = MaterialTheme.typography.titleMedium)
-                nextTargets(next)?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+            next.zone?.let { zone ->
+                Surface(color = ZoneColors.of(zone), shape = RoundedCornerShape(50)) {
+                    Text(
+                        Zones.name(zone), style = MaterialTheme.typography.labelLarge, color = Palette.background,
+                        maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                    )
                 }
+                Spacer(Modifier.width(8.dp))
             }
+            Text(nextLine(next), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
-/** RIDE-7, RIDE-21: e.g. "Recover · Very easy · 2 min", or "Hard · 4 min". */
+/** RIDE-7: e.g. "Sprint · 4 min · R25 · 85 rpm". The zone is in the pill, so a name repeating it is left out. */
 internal fun nextLine(next: Segment): String = listOfNotNull(
-    next.name.ifBlank { null },
-    next.zone?.let { Zones.name(it) },
+    next.name.takeIf { it.isNotBlank() && !(next.zone != null && it.equals(Zones.name(next.zone), ignoreCase = true)) },
     if (next.name.isBlank() && next.zone == null) "Segment" else null,
     shortDuration(next.durationSec),
-).distinct().joinToString(" · ")
-
-/** RIDE-7: the next segment's targets, e.g. "R25 · 85 rpm", or null if it has none. */
-internal fun nextTargets(next: Segment): String? = listOfNotNull(
     next.targetResistance?.let { "R$it" },
     next.targetCadence?.let { "$it rpm" },
     next.targetPower?.let { "$it W" },
-).joinToString(" · ").ifEmpty { null }
+).joinToString(" · ")
 
 /** RIDE-12, HIST-8: the summary values as a grid of labelled numbers. Missing values are hidden. */
 @Composable

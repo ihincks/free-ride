@@ -257,15 +257,45 @@ class RideDataTest {
         assertNull(free.zoneTargetedSec)
     }
 
-    @Test // RIDE-21
-    fun zoneCheck_arrowsAndCloseness() {
-        assertEquals(ZoneCheck("✓", Closeness.Good), zoneCheck(140, 3, 190))
-        assertEquals(ZoneCheck("▲", Closeness.Near), zoneCheck(128, 3, 190))
-        assertEquals(ZoneCheck("▲", Closeness.Off), zoneCheck(127, 3, 190))
-        assertEquals(ZoneCheck("▼", Closeness.Near), zoneCheck(156, 3, 190))
-        assertEquals(ZoneCheck("✓", Closeness.Good), zoneCheck(200, 5, 190))
-        assertNull(zoneCheck(null, 3, 190))
-        assertNull(zoneCheck(140, 3, null))
+    @Test // RIDE-21, RIDE-28
+    fun zoneGauge_closenessAndTrack() {
+        // Zone 3 at max 190 is 133–151 bpm.
+        assertEquals(Closeness.Good, zoneGauge(3, 190, 140)?.closeness)
+        assertEquals(Closeness.Near, zoneGauge(3, 190, 128)?.closeness)
+        assertEquals(Closeness.Off, zoneGauge(3, 190, 127)?.closeness)
+        assertEquals(Closeness.Near, zoneGauge(3, 190, 156)?.closeness)
+        assertEquals(Closeness.Off, zoneGauge(3, 190, 157)?.closeness)
+        // Zone 5 has no upper limit.
+        assertEquals(Closeness.Good, zoneGauge(5, 190, 200)?.closeness)
+        assertNull(zoneGauge(3, 190, null)?.closeness)
+        assertNull(zoneGauge(3, null, 140))
+        // The amber range plus the larger of the band's width (18) and 3 × margin (15) either side.
+        val g = zoneGauge(3, 190, 140)!!
+        assertEquals(110, g.trackStart)
+        assertEquals(174, g.trackEnd)
+    }
+
+    @Test // RIDE-9, RIDE-28
+    fun cadenceAndResistanceGauges() {
+        assertEquals(Closeness.Good, cadenceGauge(85, 90).closeness)
+        assertEquals(Closeness.Near, cadenceGauge(85, 75).closeness)
+        assertEquals(Closeness.Off, cadenceGauge(85, 96).closeness)
+        assertEquals(Closeness.Good, resistanceGauge(25, 23).closeness)
+        assertEquals(Closeness.Near, resistanceGauge(25, 30).closeness)
+        assertEquals(Closeness.Off, resistanceGauge(25, 19).closeness)
+        // 80–90 green, 75–95 amber, then max(10, 15) either side.
+        val c = cadenceGauge(85, null)
+        assertEquals(60, c.trackStart)
+        assertEquals(110, c.trackEnd)
+    }
+
+    @Test // RIDE-28
+    fun gaugeTrackNeverBelowZero_andPinsLiveValues() {
+        val r = resistanceGauge(2, 50)
+        assertEquals(0, r.trackStart)
+        assertEquals(1f, r.fraction(50))
+        assertEquals(0f, r.fraction(-3))
+        assertEquals(0.5f, Gauge(40, 60, 0, null).let { it.fraction(50) })
     }
 
     @Test // RIDE-21
