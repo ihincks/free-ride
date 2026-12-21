@@ -12,6 +12,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- PLAT-11: the ride service (RIDE-39) and keeping the CPU awake while riding (RIDE-41). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".RideApp"
@@ -35,6 +39,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- RIDE-39: keeps a ride going with nothing on screen; it holds the bike and heart-rate links. -->
+        <service
+            android:name=".RideService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <!-- RIDE-36, RIDE-40: Pause and Resume from the picture-in-picture window and the ride's notification. -->
+        <receiver
+            android:name=".RideControlReceiver"
+            android:exported="false" />
         <!-- PLAN-33: the reminder alarm, and setting it again after a restart, update or time change. -->
         <receiver
             android:name=".ReminderReceiver"

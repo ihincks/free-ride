@@ -61,6 +61,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** RIDE-37: a ride is on or its summary is waiting, so the app opens on the ride screen. */
     val rideShowing: Boolean get() = ride.active.showing
 
+    /** RIDE-40, PLAT-11: posts the ride's notification again, once notifications are allowed. */
+    fun refreshRideNotice() = ride.active.refreshNotice()
+
     /** BIKE-16: the app came to the foreground or went to the background (not counting rotation). */
     fun setForeground(value: Boolean) = ride.active.setForeground(value)
 

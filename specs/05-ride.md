@@ -160,12 +160,35 @@ So the rider can watch a video (Netflix, say) full screen while riding, with the
 - **RIDE-37** `[impl]` **Closing the window.** Closing the window doesn't end the ride: it carries on in the
   background, keeping its Bluetooth links (BIKE-16), with its cues still sounding (RIDE-10, RIDE-11, RIDE-33).
   This also holds if Android closes the app's screen as it removes the window. Reopening Ride while a ride is
-  running, paused, or showing its summary goes straight to the ride screen.
-  There's no foreground service yet, so Android may still stop a ride left in the background for a long time
-  (backlog: *Foreground service for rides*).
+  running, paused, or showing its summary goes straight to the ride screen. The ride service (RIDE-39) keeps
+  Android from stopping it meanwhile.
 - **RIDE-38** `[impl]` **Finishing in the window.** If the ride finishes in the window, the finish tone plays
   (RIDE-11), the ride is saved (HIST-1), and the window shows "Done" over the ridden time. Expanding it shows the
   summary (RIDE-12). The window then closes normally when the rider leaves.
+
+## In the background
+
+So a ride carries on, with its cues on time, when nothing of Ride is on screen and the screen is off.
+
+- **RIDE-39** `[impl, unverified]` **Ride service.** While a ride is running or paused, the app runs a foreground service
+  (type `connectedDevice`: it holds the links to the bike and heart-rate sensor) with an ongoing notification.
+  It stops when the ride finishes or is stopped. With it on, Android keeps the app, its Bluetooth links (BIKE-16)
+  and the cues (RIDE-10, RIDE-11, RIDE-33) going with nothing on screen. If Android won't start it (Android 14+
+  needs Bluetooth permission for this type, PLAT-5), the ride runs without it.
+- **RIDE-40** `[impl, unverified]` **Notification.** Silent, in its own "Ride in progress" channel, separate from plan reminders
+  (PLAN-31). It shows:
+  - title: the workout name, or "Just ride" (RIDE-20)
+  - text: the current segment's zone and targets, e.g. "Z3 · R30 · 85 rpm", or nothing for a free ride or a
+    segment with no targets; "Paused" while paused
+  - while running, a live countdown to the segment's end, or the elapsed time in a free ride. Android draws it
+    as a chronometer, so the notification is only updated when the segment or the paused state changes.
+  - a Pause or Resume button, as in RIDE-36, and no Stop
+
+  Tapping it opens the ride screen (RIDE-37). If notifications aren't allowed when a ride starts, Ride asks for
+  them (PLAT-11); declined, the service still runs, with its notification hidden.
+- **RIDE-41** `[impl, unverified]` **Awake while riding.** While a ride is running, the app holds a partial wake lock, so the
+  CPU stays awake and cues sound on time with the screen off. The screen itself may still turn off when nothing
+  of Ride is showing. The lock is let go while paused and when the ride ends.
 
 ## Summary
 

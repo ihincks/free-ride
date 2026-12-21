@@ -1,6 +1,12 @@
 package io.ride.trainer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
@@ -90,8 +96,18 @@ fun RideScreen(vm: AppViewModel, start: () -> Unit, onExit: () -> Unit) {
     var confirmStop by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
+    // PLAT-11: the ride's notification (RIDE-40) needs notifications allowed; once they are, it's posted again.
+    val context = LocalContext.current
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.refreshRideNotice()
+    }
     LaunchedEffect(Unit) {
-        if (vm.session.state.value.status == RideStatus.Idle) start()
+        if (vm.session.state.value.status == RideStatus.Idle) {
+            start()
+            val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!allowed) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     // RIDE-3: keep the phone awake for the whole ride.

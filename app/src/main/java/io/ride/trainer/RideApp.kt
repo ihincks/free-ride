@@ -39,6 +39,7 @@ class RideApp : Application() {
         active = ActiveRide(this)
         // PLAN-33: the reminder's alarm is set again whenever the app starts, in case it was lost.
         Reminders.createChannel(this)
+        RideService.createChannel(this) // RIDE-40
         Reminders.schedule(this)
     }
 }

@@ -1,13 +1,9 @@
 package io.ride.trainer
 
 import android.Manifest
-import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.Bundle
@@ -55,30 +51,14 @@ class MainActivity : ComponentActivity() {
         // RIDE-34 to RIDE-36: picture-in-picture follows the ride.
         vm.inPip = isInPictureInPictureMode
         addOnPictureInPictureModeChangedListener { vm.inPip = it.isInPictureInPictureMode }
-        registerReceiver(pipControl, IntentFilter(ACTION_PIP_PAUSE_RESUME), Context.RECEIVER_NOT_EXPORTED)
         lifecycleScope.launch { vm.session.state.map { it.status }.distinctUntilChanged().collect(::updatePip) }
-    }
-
-    override fun onDestroy() {
-        unregisterReceiver(pipControl)
-        super.onDestroy()
-    }
-
-    /** RIDE-36: the window's Pause or Resume button. */
-    private val pipControl = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (vm.session.state.value.status == RideStatus.Paused) vm.session.resume() else vm.session.pause()
-        }
     }
 
     /** RIDE-34: shrink into the window on leaving only while a ride is on; RIDE-36: its Pause or Resume button. */
     private fun updatePip(status: RideStatus) {
         val actions = if (pipAutoEnter(status)) {
             val paused = status == RideStatus.Paused
-            val tap = PendingIntent.getBroadcast(
-                this, 0, Intent(ACTION_PIP_PAUSE_RESUME).setPackage(packageName),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
+            val tap = RideControlReceiver.pauseResume(this)
             val title = if (paused) "Resume" else "Pause"
             val icon = if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause
             listOf(RemoteAction(Icon.createWithResource(this, icon), title, title, tap))
@@ -116,9 +96,5 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Reminders.EXTRA_RUN)
         Reminders.clear(this)
         vm.reminderTap.value = AppViewModel.ReminderTap(run, intent.getStringExtra(Reminders.EXTRA_KEY))
-    }
-
-    private companion object {
-        const val ACTION_PIP_PAUSE_RESUME = "io.ride.trainer.PIP_PAUSE_RESUME"
     }
 }
