@@ -77,8 +77,8 @@ icon bar and Settings screen are not adopted (see LOOK-9).
 - **LOOK-7** `[impl, unverified]` Buttons are pill-shaped (fully rounded ends). There are four kinds, in order of emphasis:
   - **primary**: filled Accent with On accent text (e.g. "Ride", "Reconnect", "Make a plan for me")
   - **tonal**: filled Tonal with On accent text, for frequent secondary actions (e.g. "Pause", "Scan")
-  - **secondary**: outlined in Outline, with Text-coloured text (e.g. "Start from scratch", "Stop")
-  - **tertiary**: Accent text with no fill or border (e.g. "Edit", "New workout format", "Forget bike",
+  - **secondary**: outlined in Outline, with Text-coloured text (e.g. "Start from scratch", "Stop", "New workout format")
+  - **tertiary**: Accent text with no fill or border (e.g. "Edit", "Forget bike",
     the calendar's month arrows)
 
   Dialog buttons stay in Text colour (they sit on Raised, where the semibold weight keeps them readable).

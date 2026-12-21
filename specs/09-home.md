@@ -30,13 +30,13 @@
     are done, "Done for today" comes first. If no workouts are left, "No workouts left in this plan".
   - a finished plan (PLAN-9), or no active plan: the title "Start a new training plan", a one-sentence explanation
     of what a plan is, and buttons **Make a plan for me** (the generator, PLAN-14) and **Start from scratch** (the
-    plan editor with one empty week, as PLAN-11's New plan). If there are saved plans, a tertiary
+    plan editor with one empty week, as PLAN-11's New plan format). If there are saved plans, a tertiary
     **Choose a saved plan** button opens the Plan tab.
 - **HOME-4** `[impl, unverified]` The **workouts section** has the heading "Start a one-off workout" (LOOK-10). First comes **Just ride**, which starts a free
   ride (RIDE-1; called "Free ride" until 2026-12-20). It looks like the workout rows, with "No set workout · ride as
   long as you like" under its name, no zone bar, and only a **Ride** button; tapping it anywhere also starts the
   ride. Then every workout with name, total duration and segment count, and a zone bar (LOOK-14). Each workout can be ridden (its **Ride** button; until 2026-12-20 tapping the row did this too, now HOME-5),
-  edited (**Edit**), duplicated or deleted (from its ⋮ menu; PROG-8, PROG-9). Under the list are two tertiary buttons (LOOK-7),
+  edited (**Edit**), duplicated or deleted (from its ⋮ menu; PROG-8, PROG-9). Under the list are two secondary buttons (LOOK-7; tertiary until 2026-12-20),
   one above the other: **New workout format**, which opens the editor on a new workout (PROG-14), and
   **Restore starter workouts** (PROG-6). (New workout was a secondary button beside the heading until 2026-12-20;
   it's named "workout format" so it doesn't read as starting a ride.) This replaces the separate Workouts screen (PROG-19).

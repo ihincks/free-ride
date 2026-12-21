@@ -116,16 +116,7 @@ fun PlansScreen(
             }
             item { ReminderRow(vm) } // PLAN-30
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Saved plans", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Box {
-                        OutlinedButton(onClick = { newMenu = true }) { Text("New plan") }
-                        DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
-                            DropdownMenuItem(text = { Text("Make a plan for me") }, onClick = { newMenu = false; onGenerate() })
-                            DropdownMenuItem(text = { Text("Start from scratch") }, onClick = { newMenu = false; onNewBlank() })
-                        }
-                    }
-                }
+                Text("Saved plans", style = MaterialTheme.typography.titleMedium)
             }
             if (plans.isEmpty()) {
                 item {
@@ -146,7 +137,19 @@ fun PlansScreen(
                     }
                 }
             }
-            item { TextButton(onClick = { confirmRestore = true }) { Text("Restore starter plans") } }
+            // PLAN-11, PLAN-22: secondary buttons under the list, one above the other.
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        OutlinedButton(onClick = { newMenu = true }) { Text("New plan format") }
+                        DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
+                            DropdownMenuItem(text = { Text("Make a plan for me") }, onClick = { newMenu = false; onGenerate() })
+                            DropdownMenuItem(text = { Text("Start from scratch") }, onClick = { newMenu = false; onNewBlank() })
+                        }
+                    }
+                    OutlinedButton(onClick = { confirmRestore = true }) { Text("Restore starter plans") }
+                }
+            }
         }
     }
 

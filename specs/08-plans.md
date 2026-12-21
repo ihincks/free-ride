@@ -64,9 +64,11 @@ The training ideas behind the generator are noted in *Background* at the end, fo
     with its day, length and zone bar, and a **Start** button. Below it, **View plan** and **End plan**.
   - a **Saved plans** list (called Your plans until 2026-12-20): each plan's name, number of weeks, workouts per
     week, and hours per week (the average over its weeks). Tapping one opens its detail screen.
-  - **New plan**, which offers **Make a plan for me** (the generator, PLAN-14) or **Start from scratch** (the
-    editor with one empty week).
-  With no plans at all, it explains what a plan is in one sentence above New plan.
+  - under the list, two secondary buttons (LOOK-7), one above the other: **New plan format**, which offers
+    **Make a plan for me** (the generator, PLAN-14) or **Start from scratch** (the editor with one empty week),
+    and **Restore starter plans** (PLAN-22). (Until 2026-12-20 New plan was a secondary button beside the
+    Saved plans heading and Restore starter plans a tertiary button.)
+  With no plans at all, it explains what a plan is in one sentence under the Saved plans heading.
 - **PLAN-12** `[impl, unverified]` A plan's **detail screen** lists its weeks, each with its label, and under it each
   scheduled day: weekday, workout name, length and zone bar. Each week shows its total riding time.
   For the active plan, each day also shows its date and state (PLAN-5), and a day not yet done can be ridden

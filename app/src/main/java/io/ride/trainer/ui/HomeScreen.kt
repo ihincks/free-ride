@@ -129,9 +129,9 @@ fun HomeScreen(
                     )
                 }
                 item {
-                    Column {
-                        TextButton(onClick = { onEdit(Routes.NEW) }) { Text("New workout format") }
-                        TextButton(onClick = { confirmRestore = true }) { Text("Restore starter workouts") }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onEdit(Routes.NEW) }) { Text("New workout format") }
+                        OutlinedButton(onClick = { confirmRestore = true }) { Text("Restore starter workouts") }
                     }
                 }
             }
