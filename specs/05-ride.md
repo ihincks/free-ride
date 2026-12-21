@@ -134,11 +134,11 @@ suggests what to do with the knob. It's the nearest thing to ERG mode the stock 
 
 So the rider can watch a video (Netflix, say) full screen while riding, with the ride in a small floating window.
 
-- **RIDE-34** `[impl, unverified]` **Entering.** While a ride is running or paused, leaving the app (the home gesture, recents, or
+- **RIDE-34** `[impl]` **Entering.** While a ride is running or paused, leaving the app (the home gesture, recents, or
   opening another app) shrinks the ride screen into a picture-in-picture window rather than sending it to the
   background. There's no button for it. With no ride on, or once the ride has finished, leaving the app works as
   before. The window is landscape, 16:9.
-- **RIDE-35** `[impl, unverified]` **What it shows.** As little as can be read at a glance, with no charts:
+- **RIDE-35** `[impl]` **What it shows.** As little as can be read at a glance, with no charts:
   - on the left, the segment countdown, large, with RIDE-7's thin bar under it in the segment's zone colour
     (both amber in the last 3 seconds). A free ride shows elapsed time and no bar.
   - on the right, up to two live values, in this order of priority: with a zone (and a max heart rate set),
@@ -154,16 +154,16 @@ So the rider can watch a video (Netflix, say) full screen while riding, with the
 
   (Before 2026-12-20, the window showed only one live value and nothing about the next segment. The rider
   found it had room for more.)
-- **RIDE-36** `[impl, unverified]` **Controls.** The window's system controls include Pause or Resume. There's no Stop,
+- **RIDE-36** `[impl]` **Controls.** The window's system controls include Pause or Resume. There's no Stop,
   as stopping needs confirmation (RIDE-2). Tapping the window and choosing to expand it, or reopening the app,
   returns to the full ride screen.
-- **RIDE-37** `[impl, unverified]` **Closing the window.** Closing the window doesn't end the ride: it carries on in the
+- **RIDE-37** `[impl]` **Closing the window.** Closing the window doesn't end the ride: it carries on in the
   background, keeping its Bluetooth links (BIKE-16), with its cues still sounding (RIDE-10, RIDE-11, RIDE-33).
   This also holds if Android closes the app's screen as it removes the window. Reopening Ride while a ride is
   running, paused, or showing its summary goes straight to the ride screen.
   There's no foreground service yet, so Android may still stop a ride left in the background for a long time
   (backlog: *Foreground service for rides*).
-- **RIDE-38** `[impl, unverified]` **Finishing in the window.** If the ride finishes in the window, the finish tone plays
+- **RIDE-38** `[impl]` **Finishing in the window.** If the ride finishes in the window, the finish tone plays
   (RIDE-11), the ride is saved (HIST-1), and the window shows "Done" over the ridden time. Expanding it shows the
   summary (RIDE-12). The window then closes normally when the rider leaves.
 
