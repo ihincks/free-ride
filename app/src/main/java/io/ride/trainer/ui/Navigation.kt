@@ -81,6 +81,11 @@ fun RideNavHost() {
         nav.popBackStack(Routes.HOME, inclusive = false)
         if (preview) nav.navigate(Routes.PREVIEW) else toHome = true
     }
+    // RIDE-37: a new activity (after the picture-in-picture window closed it) goes back to a ride still on.
+    // The ride screen only starts a ride when none is on, so the route's id doesn't matter here.
+    LaunchedEffect(Unit) {
+        if (vm.rideShowing && nav.currentDestination?.route == Routes.HOME) nav.navigate(Routes.ride(Routes.FREE_RIDE))
+    }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             // HOME-2: home, plans, history and devices are side-by-side pages.

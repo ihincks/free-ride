@@ -123,6 +123,12 @@ fun RideScreen(vm: AppViewModel, start: () -> Unit, onExit: () -> Unit) {
     val finished = summary
     val liveContext = LiveContext(state.segment, live.heartRateSource)
 
+    // RIDE-35: in the picture-in-picture window, just the essentials.
+    if (vm.inPip) {
+        PipRideView(state, live, maxHr, finished)
+        return
+    }
+
     // Surface stretches its child to fill it, so the skyline sits in a plain Box inside.
     Surface(Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize()) {
         // LOOK-11: the skyline behind the top of the screen, and in portrait room for it above the header.
@@ -292,7 +298,7 @@ internal fun segmentTitle(seg: Segment, index: Int): String? = when {
 
 /** RIDE-7: a thin rounded bar, filled from the left to [fraction]. */
 @Composable
-private fun ProgressBar(fraction: Float, color: Color) {
+internal fun ProgressBar(fraction: Float, color: Color) {
     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
         val r = CornerRadius(size.height / 2, size.height / 2)
         drawRoundRect(Palette.line, cornerRadius = r)
@@ -300,7 +306,7 @@ private fun ProgressBar(fraction: Float, color: Color) {
     }
 }
 
-private fun closenessColor(c: Closeness) = when (c) {
+internal fun closenessColor(c: Closeness) = when (c) {
     Closeness.Good -> TargetColors.good
     Closeness.Near -> TargetColors.near
     Closeness.Off -> TargetColors.off

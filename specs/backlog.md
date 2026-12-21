@@ -16,3 +16,5 @@ the relevant spec with status `[planned]`.
 - **ESP32 mod.** A sensor or motor on the C6's resistance mechanism, broadcast as FTMS. This would enable
   ERG mode and programs that set resistance automatically.
 - **Import/export workouts** as files, possibly `.zwo`.
+- **Foreground service for rides.** A `connectedDevice` foreground service with a notification while a ride is
+  running or paused, so Android doesn't stop a ride left in the background (RIDE-37), Samsung especially.

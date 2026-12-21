@@ -1,13 +1,7 @@
 package io.ride.trainer
 
 import android.app.Application
-import android.media.AudioManager
-import android.media.ToneGenerator
-import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.VibratorManager
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,21 +13,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalDate
 import java.time.ZoneId
 import io.ride.trainer.ride.LiveMetrics
-import io.ride.trainer.ride.RideSession
-import io.ride.trainer.ride.holdLinks
-import io.ride.trainer.ride.isFresh
-import io.ride.trainer.ride.mergeLive
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.stateIn
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ride = app as RideApp
@@ -68,58 +50,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val bike = ride.bike
     val heartRate = ride.heartRate
 
-    /** Re-evaluate staleness once a second even if no new data arrives. */
-    private val ticker = flow { while (true) { emit(SystemClock.elapsedRealtime()); delay(1000) } }
-
-    val live: StateFlow<LiveMetrics> = combine(bike.metrics, heartRate.reading, ticker) { b, h, now -> mergeLive(b, h, now) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, LiveMetrics())
-
-    /** The sensor's own heart rate, or null if it has no fresh reading (HR-4). Shown on the home and Heart rate screens. */
-    val sensorBpm: StateFlow<Int?> = combine(heartRate.reading, ticker) { h, now -> h.bpm.takeIf { isFresh(h.updatedAt, now) } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    private val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
-    private val vibrator = app.getSystemService(VibratorManager::class.java)?.defaultVibrator
-
-    val session = RideSession(viewModelScope, { live.value }, object : RideSession.Cues {
-        override fun countdown() { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
-        override fun segmentChange() {
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
-            vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
-        }
-        override fun finished() { tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 800) }
-        // RIDE-33: a soft two-note chime, unlike the countdown and segment beeps.
-        override fun coachHint() { tone.startTone(ToneGenerator.TONE_PROP_ACK, 200) }
-    }, onFinished = { record, track ->
-        history.add(record, track)
-        // PLAN-5: a ride from a plan day counts for it if long enough.
-        record.plan?.let { p -> plans.onRideSaved(p.runId, p.date, record.id, record.summary.durationSec) }
-        Reminders.clearIfDone(ride) // PLAN-31
-    }, maxHr = { settings.maxHr.value })
-
-    /** BIKE-16: whether the activity is started (visible), as reported by MainActivity. */
-    private var foreground = true
-
-    init {
-        // BIKE-16: a ride ending in the background lets the links go then.
-        viewModelScope.launch { session.state.map { it.status }.distinctUntilChanged().collect { applyLinkHold() } }
-    }
+    val live: StateFlow<LiveMetrics> = ride.active.live
+    /** The sensor's own heart rate, or null if it has no fresh reading (HR-4). */
+    val sensorBpm: StateFlow<Int?> = ride.active.sensorBpm
+    /** RIDE-37: the session lives in the app, not here, so it survives the activity. */
+    val session = ride.active.session
+    /** RIDE-37: a ride is on or its summary is waiting, so the app opens on the ride screen. */
+    val rideShowing: Boolean get() = ride.active.showing
 
     /** BIKE-16: the app came to the foreground or went to the background (not counting rotation). */
-    fun setForeground(value: Boolean) {
-        foreground = value
-        applyLinkHold()
-    }
+    fun setForeground(value: Boolean) = ride.active.setForeground(value)
 
-    private fun applyLinkHold() {
-        if (holdLinks(foreground, session.state.value.status)) {
-            bike.resume()
-            heartRate.resume()
-        } else {
-            bike.release()
-            heartRate.release()
-        }
-    }
+    /** RIDE-35: whether the activity is in picture-in-picture, as reported by MainActivity. */
+    var inPip by mutableStateOf(false)
 
     /** HIST-2, HIST-9; PLAN-5: a deleted ride stops counting for its plan day. */
     fun deleteRide(id: String) {
@@ -171,9 +114,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // The index's max heart rate is an upper bound, so rides without heart rate aren't opened.
             if (r.summary.maxHeartRate == null) null else history.track(r.id)?.let { heldMaxHeartRate(it.heartRate) }
         }.maxOrNull()
-    }
-
-    override fun onCleared() {
-        tone.release()
     }
 }

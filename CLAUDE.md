@@ -24,11 +24,12 @@ Rules:
 
 ```
 app/   phone app (io.ride.trainer); Reminders.kt: the morning plan reminder's alarm and notification (PLAN-30..33)
+       ActiveRide.kt: the ride session and live readings, held by the app so a ride outlives the activity (RIDE-37)
   ble/     BLE scan/connect (BleLink base; BikeConnection, HeartRateSensor) and payload parsers (Parsers): BIKE-*, HR-*
   data/    Workout model (formerly "program"), JSON repository, starter workouts: PROG-*; effort zones (Zones)
            and settings (max heart rate): HR-8..11; ride history (RideHistory): HIST-*
            training plans: model, repository, generator (Plan*, PlanGenerator), reminder text and timing (Reminder): PLAN-*
-  ride/    ride timer, cues, samples and summary (RideSession, RideData), live merge (LiveMerge), chart zoom window (ChartWindow), when to hold the Bluetooth links (LinkHold), zone coaching (ZoneCoach): RIDE-*, HR-5, BIKE-16
+  ride/    ride timer, cues, samples and summary (RideSession, RideData), live merge (LiveMerge), chart zoom window (ChartWindow), when to hold the Bluetooth links (LinkHold), picture-in-picture content (Pip): RIDE-34..38, zone coaching (ZoneCoach): RIDE-*, HR-5, BIKE-16
   ui/      Compose screens: Home, with the plan and workouts sections (HOME-*), Editor, Ride, Plans, plan editor and generator, Devices (bike and
            heart rate), History (list and month); charts (Charts.kt); theme and palette (Theme.kt): LOOK-*
 specs/ requirements

@@ -24,6 +24,9 @@ class RideApp : Application() {
         private set
     lateinit var heartRate: HeartRateSensor
         private set
+    /** RIDE-37: the ride, kept here so it outlives the activity. */
+    lateinit var active: ActiveRide
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -33,6 +36,7 @@ class RideApp : Application() {
         history = RideHistory(filesDir) { msg, e -> Log.e("RideHistory", msg, e) }
         bike = BikeConnection(this)
         heartRate = HeartRateSensor(this)
+        active = ActiveRide(this)
         // PLAN-33: the reminder's alarm is set again whenever the app starts, in case it was lost.
         Reminders.createChannel(this)
         Reminders.schedule(this)
