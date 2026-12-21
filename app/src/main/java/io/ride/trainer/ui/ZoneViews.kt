@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.ride.trainer.data.Segment
 import io.ride.trainer.data.Zones
+import io.ride.trainer.data.formatTotal
 
 /**
  * LOOK-14: a thin rounded bar split into parts with lengths proportional to [parts]' first values,
@@ -76,6 +77,29 @@ fun TimeInZones(zoneSec: List<Int>, modifier: Modifier = Modifier) {
                         maxLines = 1,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** STAT-4: summed time in each zone as a split bar, with each zone's time and share of the total under it. */
+@Composable
+fun ZoneTotals(zoneSec: List<Int>, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val total = zoneSec.sum()
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SplitBar(zoneSec.mapIndexed { i, s -> s to i + 1 }, Modifier, 10.dp)
+        Zones.all.forEach { z ->
+            val sec = zoneSec.getOrElse(z - 1) { 0 }
+            val pct = if (total > 0) (sec * 100 + total / 2) / total else 0
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ZoneDot(z)
+                Text(" Z$z", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(
+                    "${formatTotal(sec)} · $pct%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (sec > 0) MaterialTheme.colorScheme.onSurface else muted,
+                )
             }
         }
     }

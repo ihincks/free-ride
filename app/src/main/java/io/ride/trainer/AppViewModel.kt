@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.ride.trainer.data.Plan
+import io.ride.trainer.data.SpanKind
 import io.ride.trainer.data.Workout
 import io.ride.trainer.data.heldMaxHeartRate
 import io.ride.trainer.ride.PlanRef
@@ -47,6 +48,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** HIST-16: List or Month, remembered while the app runs. Month first. */
     var historyMonth by mutableStateOf(true)
+    /** STAT-1: the Stats tab's span type, remembered while the app runs. Month first. */
+    var statsKind by mutableStateOf(SpanKind.Month)
     val bike = ride.bike
     val heartRate = ride.heartRate
 

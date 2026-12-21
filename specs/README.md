@@ -15,6 +15,7 @@ when they disagree, either the code has a bug or the spec needs a deliberate cha
 | [07-look.md](07-look.md) | `LOOK` | Theme: palette, shapes and visual motifs |
 | [08-plans.md](08-plans.md) | `PLAN` | Training plans: schedule, progress, generator, starters |
 | [09-home.md](09-home.md) | `HOME` | Home page and tabs |
+| [10-stats.md](10-stats.md) | `STAT` | Stats tab: totals and averages over a span of time |
 | [backlog.md](backlog.md) | — | Planned and possible future work |
 
 ## Conventions

@@ -73,10 +73,3 @@ class RideHistory(
         }
     }
 }
-
-/** HIST-7: number of rides and total ridden seconds that started in the last [days] days. */
-fun recentTotals(rides: List<RideRecord>, nowMs: Long, days: Int = 7): Pair<Int, Int> {
-    val since = nowMs - days * 24L * 60 * 60 * 1000
-    val recent = rides.filter { it.startedAt >= since }
-    return recent.size to recent.sumOf { it.summary.durationSec }
-}

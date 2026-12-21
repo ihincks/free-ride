@@ -94,12 +94,4 @@ class RideHistoryTest {
         assertFalse(File(tmp.root, "rides/a.json").exists())
         assertTrue(RideHistory(tmp.root).rides.value.isEmpty())
     }
-
-    @Test // HIST-7
-    fun recentTotals_lastSevenDays() {
-        val day = 24L * 60 * 60 * 1000
-        val now = 100 * day
-        val rides = listOf(record("a", now - day, 600), record("b", now - 6 * day, 300), record("c", now - 8 * day, 900))
-        assertEquals(2 to 900, recentTotals(rides, now))
-    }
 }

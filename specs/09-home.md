@@ -2,8 +2,8 @@
 
 ## Tabs
 
-- **HOME-2** `[impl, unverified]` The app has four tab pages, left to right: **Home**, **Plan** (PLAN-11), **Calendar**
-  (HIST-16) and **Devices** (BIKE-14). (Until 2026-12-20, the Plan tab was called
+- **HOME-2** `[impl, unverified]` The app has five tab pages, left to right: **Home**, **Plan** (PLAN-11), **Calendar**
+  (HIST-16), **Stats** (STAT-1) and **Devices** (BIKE-14). (Stats was added 2026-12-20; there were four tabs before.) (Until 2026-12-20, the Plan tab was called
   Plans and the Calendar tab History.) This replaces HIST-11 and HIST-14's layout; the separate Calendar
   tab is merged into History. The tab row, swiping, highlighting and back behaviour are otherwise as HIST-11 and
   HIST-14 described: swiping moves one page, following the finger; tapping a tab animates to it; the system back

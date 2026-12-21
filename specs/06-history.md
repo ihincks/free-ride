@@ -47,7 +47,8 @@
   It opens on Month, and remembers the choice while the app is running.
 - **HIST-7** `[impl, unverified]` The history list shows rides newest first. Each row shows the date and start time,
   program name, ridden time, and average power, average heart rate and calories, hiding any that are missing.
-  Above the list is a total for the last 7 days: number of rides and ridden time.
+  ~~Above the list is a total for the last 7 days: number of rides and ridden time.~~ *Removed 2026-12-20:
+  totals moved to the Stats tab (STAT-2).*
   With no rides, it says so.
 - **HIST-8** `[impl, unverified]` Tapping a ride opens its detail screen. This shows the date and start time, the
   summary values, and the terrain, effort and heart rate charts (RIDE-17, RIDE-18), drawn from the

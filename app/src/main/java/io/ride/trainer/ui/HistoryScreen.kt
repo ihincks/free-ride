@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.ride.trainer.AppViewModel
 import io.ride.trainer.data.formatDuration
-import io.ride.trainer.data.recentTotals
 import io.ride.trainer.ride.RideRecord
 import io.ride.trainer.ride.RideTrack
 import io.ride.trainer.ride.timeAxisEndSec
@@ -68,26 +66,11 @@ fun HistoryScreen(vm: AppViewModel, onOpen: (String) -> Unit) {
             }
             return@Scaffold
         }
-        val (count, seconds) = remember(rides) { recentTotals(rides, System.currentTimeMillis()) }
         LazyColumn(
             modifier = Modifier.padding(pad),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                RideCard(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Last 7 days", style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            "$count ride${if (count == 1) "" else "s"} · ${formatDuration(seconds)}",
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                    }
-                }
-            }
             items(rides, key = { it.id }) { r -> RideRow(r) { onOpen(r.id) } }
         }
     }

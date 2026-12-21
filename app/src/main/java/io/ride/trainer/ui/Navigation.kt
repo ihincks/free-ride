@@ -28,6 +28,11 @@ import androidx.navigation.compose.composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.height
 import androidx.navigation.compose.rememberNavController
 import io.ride.trainer.AppViewModel
 import io.ride.trainer.ride.RideStatus
@@ -58,9 +63,10 @@ object Routes {
 }
 
 /** HOME-2: labels for the pager's pages, left to right. */
-private val TABS = listOf("Home", "Plan", "Calendar", "Devices")
+private val TABS = listOf("Home", "Plan", "Calendar", "Stats", "Devices")
 private const val PLANS_PAGE = 1
-private const val DEVICES_PAGE = 3
+private const val DEVICES_PAGE = 4
+private val TAB_LABEL_PADDING = 4.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,7 +94,7 @@ fun RideNavHost() {
     }
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            // HOME-2: home, plans, history and devices are side-by-side pages.
+            // HOME-2: home, plans, history, stats and devices are side-by-side pages.
             val pager = rememberPagerState(pageCount = { TABS.size })
             val scope = rememberCoroutineScope()
             // BIKE-14: which Devices panel is showing; the home status icons (BIKE-15) pick it.
@@ -99,28 +105,46 @@ fun RideNavHost() {
             Scaffold(
                 topBar = {
                     // HOME-2: tabs name the pages and replace their title bars. LOOK-9, LOOK-11: over the skyline.
+                    val tabStyle = MaterialTheme.typography.titleSmall
+                    val measurer = rememberTextMeasurer()
+                    val density = LocalDensity.current
+                    val tabLabelWidths = remember(tabStyle, density) {
+                        TABS.map { with(density) { measurer.measure(it, tabStyle, maxLines = 1).size.width.toDp() } }
+                    }
                     ForestHeader {
                         PrimaryTabRow(
                             selectedTabIndex = pager.currentPage,
                             containerColor = Color.Transparent,
                             contentColor = Palette.text,
                             indicator = {
+                                // LOOK-9: as wide as the label. Material's matchContentSize assumes its own 16 dp
+                                // label padding, which five tabs don't have room for, so the width is measured here.
                                 TabRowDefaults.PrimaryIndicator(
-                                    Modifier.tabIndicatorOffset(pager.currentPage, matchContentSize = true),
-                                    width = Dp.Unspecified,
+                                    Modifier.tabIndicatorOffset(pager.currentPage, matchContentSize = false),
+                                    width = tabLabelWidths.getOrElse(pager.currentPage) { Dp.Unspecified },
                                     color = Palette.accentBright,
                                 )
                             },
                             divider = { HorizontalDivider(color = Palette.line) },
                         ) {
                             TABS.forEachIndexed { i, label ->
+                                // HOME-2: five tabs share the width; tight padding keeps each label on one line.
                                 Tab(
                                     selected = pager.currentPage == i,
                                     onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                                    text = { Text(label, style = MaterialTheme.typography.titleSmall) },
+                                    modifier = Modifier.height(48.dp),
                                     selectedContentColor = Palette.text,
                                     unselectedContentColor = Palette.text,
-                                )
+                                ) {
+                                    Text(
+                                        label,
+                                        style = tabStyle,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = TAB_LABEL_PADDING),
+                                    )
+                                }
                             }
                         }
                     }
@@ -157,6 +181,7 @@ fun RideNavHost() {
                             vm = vm, onOpen = { nav.navigate(Routes.historyRide(it)) }, onRideDay = rideDay,
                             onPreview = { nav.navigate(Routes.PREVIEW) },
                         )
+                        3 -> StatsScreen(vm = vm) // STAT-1
                         else -> DevicesScreen(
                             vm = vm,
                             panel = panel,
